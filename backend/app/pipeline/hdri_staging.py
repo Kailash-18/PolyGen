@@ -6,7 +6,6 @@ and PMREM environment map presets for realistic material inspection.
 
 from dataclasses import dataclass, asdict
 from typing import Dict, Any, List, Optional
-import math
 
 
 @dataclass
@@ -185,3 +184,20 @@ class HDRIStagingEngine:
     @classmethod
     def get_preset(cls, preset_id: str) -> Optional[HDRIScenePreset]:
         return cls.PRESETS.get(preset_id)
+
+    @classmethod
+    def evaluate_luminance_balance(cls, preset_id: str) -> Dict[str, Any]:
+        """Summarizes key-to-ambient radiance balance and target tone exposure for a preset."""
+        preset = cls.get_preset(preset_id)
+        if preset is None:
+            return {"valid": False, "reason": "unknown_preset"}
+        directional_sum = sum(l.intensity for l in preset.lights if l.type == "directional")
+        contrast_ratio = round(directional_sum / max(0.05, preset.ambient_intensity), 2)
+        return {
+            "valid": True,
+            "preset_id": preset.id,
+            "directional_intensity_total": round(directional_sum, 3),
+            "ambient_intensity": preset.ambient_intensity,
+            "contrast_ratio": contrast_ratio,
+            "exposure": preset.exposure,
+        }
