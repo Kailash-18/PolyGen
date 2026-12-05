@@ -11,7 +11,6 @@ interface AuthContextType {
   isLoggedIn: boolean;
   login: (username: string, password: string) => Promise<void>;
   register: (username: string, password: string, email: string) => Promise<void>;
-  loginAsGuest: () => void;
   logout: () => void;
   authError: string | null;
   setAuthError: (err: string | null) => void;
@@ -22,7 +21,6 @@ const AuthContext = createContext<AuthContextType>({
   isLoggedIn: false,
   login: async () => {},
   register: async () => {},
-  loginAsGuest: () => {},
   logout: () => {},
   authError: null,
   setAuthError: () => {}
@@ -79,18 +77,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   };
 
-  const loginAsGuest = () => {
-    setAuthError(null);
-    const guestUser: UserProfile = {
-      name: 'Sri Kailash',
-      email: 'sri.anjaneya.kailash@gmail.com',
-      role: 'Studio Lead',
-      plan: 'Enterprise Pro',
-      avatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=256&q=80'
-    };
-    setUser(guestUser);
-  };
-
   const register = async (username: string, password: string, email: string) => {
     setAuthError(null);
     try {
@@ -133,7 +119,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         isLoggedIn: !!user,
         login,
         register,
-        loginAsGuest,
         logout,
         authError,
         setAuthError
