@@ -4,10 +4,9 @@ import {
   Search,
   Download,
   Trash2,
-  Box,
   Layers,
-  Sparkles,
-  ArrowUpRight
+  ArrowUpRight,
+  Plus
 } from 'lucide-react';
 import type { ModelMetadata } from '../types';
 
@@ -36,131 +35,132 @@ export function LibraryView({
   );
 
   return (
-    <div className="library-view-container">
-      <div className="library-header-row">
+    <div className="wrap route">
+      <div className="phead">
         <div>
-          <h2 className="library-title">3D Asset Library & Projects</h2>
-          <p className="library-subtitle">
-            Manage, inspect, and export your AI-generated 3D game assets ({models.length} assets)
+          <span className="eyebrow">Asset Library</span>
+          <h1>Generated Models</h1>
+          <p className="lede">
+            Inspect meshes, view baked PBR texture maps, and export binary GLB or OBJ files ({models.length} total).
           </p>
         </div>
 
-        <div className="library-actions-row">
-          <div className="search-box">
-            <Search className="w-4 h-4 text-slate-400" />
+        <div className="phead__aside board-toolbar">
+          <div className="board-search">
+            <Search className="w-3.5 h-3.5 muted" />
             <input
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search assets by prompt or ID..."
-              className="search-input"
+              placeholder="Filter by prompt or ID..."
+              className="board-search-input"
             />
           </div>
 
-          <button onClick={onGoToStudio} className="new-asset-btn">
-            <Sparkles className="w-4 h-4" />
-            <span>New Generation</span>
+          <button type="button" onClick={onGoToStudio} className="board-primary-btn">
+            <Plus className="w-3.5 h-3.5" />
+            <span>New Model</span>
           </button>
         </div>
       </div>
 
       {filtered.length === 0 ? (
-        <div className="empty-library-card">
-          <div className="empty-icon-box">
-            <FolderOpen className="w-10 h-10 text-purple-400" />
-          </div>
-          <h3 className="empty-title">No 3D Assets Found</h3>
-          <p className="empty-desc">
+        <div className="board-empty">
+          <FolderOpen className="w-8 h-8 muted" />
+          <h3>No assets found</h3>
+          <p className="muted small">
             {search
-              ? `No models matching "${search}". Try another search term.`
-              : 'You have not generated any 3D models yet. Head over to the studio to build your first model!'}
+              ? `No models matching "${search}".`
+              : 'Generate your first 3D model in the Studio to see it here.'}
           </p>
-          <button onClick={onGoToStudio} className="generate-btn mt-4">
-            <Sparkles className="w-4 h-4" />
-            <span>Go to 3D Studio</span>
+          <button type="button" onClick={onGoToStudio} className="board-primary-btn mt-2">
+            <span>Go to Studio</span>
+            <ArrowUpRight className="w-3.5 h-3.5" />
           </button>
         </div>
       ) : (
-        <div className="library-grid">
-          {filtered.map((item) => (
-            <div key={item.model_id} className="asset-card">
-              <div className="asset-card-top">
-                <div className="flex items-center gap-2">
-                  <div className="asset-icon">
-                    <Box className="w-4 h-4 text-purple-400" />
+        <div className="board-grid">
+          {filtered.map((item, idx) => {
+            const cleanId = (item.model_id || '').replace(/^week\d+_?/i, '');
+            return (
+              <article
+                key={item.model_id}
+                className="board-card stagger-item"
+                style={{ '--stagger': Math.min(idx, 12) } as React.CSSProperties}
+              >
+                <div className="board-card-head">
+                  <div>
+                    <span className="board-card-k mono">#{cleanId}</span>
+                    <h3 className="board-card-title line-clamp-1">{item.prompt}</h3>
                   </div>
-                  <span className="asset-id">ID: {item.model_id}</span>
+                  <span className="board-date mono">{item.created_at || 'Recent'}</span>
                 </div>
-                <span className="asset-date">{item.created_at || 'Recent'}</span>
-              </div>
 
-              {/* Prompt */}
-              <h4 className="asset-prompt" title={item.prompt}>
-                "{item.prompt}"
-              </h4>
-
-              {/* Metric stats */}
-              <div className="asset-metrics">
-                <div className="metric-pill">
-                  <span className="metric-label">Polygons:</span>
-                  <span className="metric-val">{item.stats.faces.toLocaleString()}</span>
+                <div className="board-stats-row">
+                  <div className="board-stat">
+                    <span>Polygons</span>
+                    <b className="mono num">{item.stats.faces.toLocaleString()}</b>
+                  </div>
+                  <div className="board-stat">
+                    <span>Decimation</span>
+                    <b className="mono num">{item.decimation?.reduction_percentage || '0%'}</b>
+                  </div>
+                  <div className="board-stat">
+                    <span>Latency</span>
+                    <b className="mono num">{item.duration_seconds}s</b>
+                  </div>
                 </div>
-                <div className="metric-pill">
-                  <span className="metric-label">Reduction:</span>
-                  <span className="metric-val text-emerald-400">
-                    {item.decimation.reduction_percentage}
-                  </span>
-                </div>
-                <div className="metric-pill">
-                  <span className="metric-label">Latency:</span>
-                  <span className="metric-val text-sky-400">{item.duration_seconds}s</span>
-                </div>
-              </div>
 
-              {/* Action Buttons */}
-              <div className="asset-actions">
-                <button
-                  onClick={() => onSelectModel(item)}
-                  className="asset-action-btn btn-view"
-                  title="Load and inspect in 3D canvas"
-                >
-                  <ArrowUpRight className="w-3.5 h-3.5" />
-                  <span>Open in Studio</span>
-                </button>
+                <div className="board-card-foot">
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => onSelectModel(item)}
+                      className="board-primary-btn"
+                    >
+                      <span>Open</span>
+                      <ArrowUpRight className="w-3.5 h-3.5" />
+                    </button>
 
-                {item.textures && (
+                    {item.textures && (
+                      <button
+                        type="button"
+                        onClick={() => onOpenTextures(item)}
+                        className="board-ghost-btn"
+                        title="Inspect PBR Texture Maps"
+                      >
+                        <Layers className="w-3.5 h-3.5" />
+                        <span>Maps</span>
+                      </button>
+                    )}
+
+                    <a
+                      href={`${apiBase}${item.urls.glb}`}
+                      download={`polygen_${cleanId}.glb`}
+                      className="board-ghost-btn"
+                      title="Download .GLB"
+                    >
+                      <Download className="w-3.5 h-3.5" />
+                      <span>GLB</span>
+                    </a>
+                  </div>
+
                   <button
-                    onClick={() => onOpenTextures(item)}
-                    className="asset-action-btn btn-textures"
-                    title="Inspect PBR texture atlas"
+                    type="button"
+                    onClick={() => onDeleteModel(item.model_id)}
+                    className="board-icon-btn danger"
+                    title="Delete asset"
                   >
-                    <Layers className="w-3.5 h-3.5" />
-                    <span>PBR Maps</span>
+                    <Trash2 className="w-3.5 h-3.5" />
                   </button>
-                )}
-
-                <a
-                  href={`${apiBase}${item.urls.glb}`}
-                  download={`polygen_${item.model_id}.glb`}
-                  className="asset-action-btn btn-dl"
-                  title="Download binary .GLB file"
-                >
-                  <Download className="w-3.5 h-3.5" />
-                  <span>.GLB</span>
-                </a>
-
-                <button
-                  onClick={() => onDeleteModel(item.model_id)}
-                  className="asset-action-btn btn-del"
-                  title="Delete asset"
-                >
-                  <Trash2 className="w-3.5 h-3.5" />
-                </button>
-              </div>
-            </div>
-          ))}
+                </div>
+              </article>
+            );
+          })}
         </div>
       )}
     </div>
   );
 }
+
+export default LibraryView;

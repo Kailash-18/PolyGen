@@ -2,11 +2,10 @@ import {
   CheckCircle2,
   Cpu,
   Layers,
-  Sparkles,
-  Zap,
   Activity,
   FileCode,
-  Box
+  Box,
+  Zap
 } from 'lucide-react';
 import type { ModelMetadata } from '../types';
 
@@ -28,113 +27,115 @@ export function AuditView({ models, gpuInfo }: AuditViewProps) {
       ? (models.reduce((acc, m) => acc + m.duration_seconds, 0) / models.length).toFixed(2)
       : '0.00';
 
-  const auditCriteria = [
+  const stages = [
     {
-      title: 'Geometry Audit (TripoSR / LRM Parametric)',
-      status: 'PASSED',
-      description:
-        'Proven capability to reconstruct high-fidelity, recognizable 3D structures (broadswords, tower shields, Greek vases, chairs) instead of abstract non-manifold point blobs.',
+      title: 'Geometry Reconstruction',
+      status: 'READY',
+      description: 'Synthesizes watertight manifold 3D meshes from natural language prompts.',
       icon: Box
     },
     {
-      title: 'Rendering Validation (Three.js WebGL Texture Mapping)',
-      status: 'PASSED',
-      description:
-        'Successfully generates spherical and conformal UV atlases using Trimesh. Seamlessly wraps Stable Diffusion & ControlNet PBR textures without edge distortion or seam tears.',
+      title: 'UV Unwrapping & PBR Baking',
+      status: 'READY',
+      description: 'Generates conformal UV atlases with 1024px Albedo, Normal, and Roughness maps.',
       icon: Layers
     },
     {
-      title: 'Quadric Error Metrics (QEM) Decimation',
-      status: 'PASSED',
-      description:
-        'Reduces raw dense AI geometry (500k polygons) to game-engine ready topology (~10k polygons) while preserving sharp geometric edges and surface normals.',
+      title: 'QEM Mesh Optimization',
+      status: 'READY',
+      description: 'Quadric Error Metrics decimation preserves sharp silhouettes at target triangle budgets.',
       icon: Zap
     },
     {
-      title: 'Binary GLB/GLTF Production Exporter',
-      status: 'PASSED',
-      description:
-        'Directly exports industry-standard binary .GLB assets with embedded materials and vertex data, fully compatible with Unreal Engine 5, Unity, and Blender.',
+      title: 'Binary GLB / OBJ Exporter',
+      status: 'READY',
+      description: 'Packages geometry and embedded PBR materials into production-ready .GLB and .OBJ files.',
       icon: FileCode
     }
   ];
 
   return (
-    <div className="audit-view-container">
-      <div className="audit-header">
+    <div className="wrap route">
+      <div className="phead">
         <div>
-          <h2 className="library-title">Mid-Project Review & Pipeline Audit</h2>
-          <p className="library-subtitle">
-            Formal verification of Week 1 & Week 2 generative milestones according to the project specifications
+          <span className="eyebrow">Telemetry</span>
+          <h1>Pipeline Telemetry</h1>
+          <p className="lede">
+            Runtime compute status, asset throughput, and multi-stage generation pipeline health.
           </p>
         </div>
-        <div className="audit-badge-pass">
-          <CheckCircle2 className="w-4 h-4 text-emerald-400" />
-          <span>Week 2 Milestones: 100% Passed</span>
+
+        <div className="phead__aside">
+          <div className="board-status-pill">
+            <span className="board-status-dot" />
+            <span>Operational</span>
+          </div>
         </div>
       </div>
 
-      {/* KPI Stats Row */}
-      <div className="kpi-grid">
-        <div className="kpi-card">
-          <div className="kpi-top">
-            <span className="kpi-label">Active Compute Engine</span>
-            <Cpu className="w-4 h-4 text-emerald-400" />
+      {/* KPI Strip */}
+      <div className="board-kpi-grid">
+        <div className="board-kpi-card stagger-item" style={{ '--stagger': 0 } as React.CSSProperties}>
+          <div className="board-kpi-top">
+            <span>Compute Device</span>
+            <Cpu className="w-4 h-4 muted" />
           </div>
-          <span className="kpi-value text-emerald-400">
-            {gpuInfo?.cuda_available ? gpuInfo.device_name : 'PyTorch Hybrid CPU/GPU'}
-          </span>
-          <span className="kpi-sub">CUDA Hardware Acceleration Ready</span>
+          <b className="mono">{gpuInfo?.cuda_available ? gpuInfo.device_name : 'CPU / Hybrid'}</b>
+          <small className="muted">Active inference backend</small>
         </div>
 
-        <div className="kpi-card">
-          <div className="kpi-top">
-            <span className="kpi-label">Total Verified Assets</span>
-            <Sparkles className="w-4 h-4 text-purple-400" />
+        <div className="board-kpi-card stagger-item" style={{ '--stagger': 1 } as React.CSSProperties}>
+          <div className="board-kpi-top">
+            <span>Generated Assets</span>
+            <Box className="w-4 h-4 muted" />
           </div>
-          <span className="kpi-value text-purple-400">{models.length}</span>
-          <span className="kpi-sub">Models tested in WebGL canvas</span>
+          <b className="mono num">{models.length}</b>
+          <small className="muted">Stored in workspace library</small>
         </div>
 
-        <div className="kpi-card">
-          <div className="kpi-top">
-            <span className="kpi-label">Optimized Polygons</span>
-            <Layers className="w-4 h-4 text-sky-400" />
+        <div className="board-kpi-card stagger-item" style={{ '--stagger': 2 } as React.CSSProperties}>
+          <div className="board-kpi-top">
+            <span>Total Triangles</span>
+            <Layers className="w-4 h-4 muted" />
           </div>
-          <span className="kpi-value text-sky-400">{totalFaces.toLocaleString()}</span>
-          <span className="kpi-sub">Cleaned & watertight faces</span>
+          <b className="mono num">{totalFaces.toLocaleString()}</b>
+          <small className="muted">Manifold optimized faces</small>
         </div>
 
-        <div className="kpi-card">
-          <div className="kpi-top">
-            <span className="kpi-label">Avg. Generation Latency</span>
-            <Activity className="w-4 h-4 text-amber-400" />
+        <div className="board-kpi-card stagger-item" style={{ '--stagger': 3 } as React.CSSProperties}>
+          <div className="board-kpi-top">
+            <span>Avg. Latency</span>
+            <Activity className="w-4 h-4 muted" />
           </div>
-          <span className="kpi-value text-amber-400">{avgLatency}s</span>
-          <span className="kpi-sub">End-to-end multi-stage pipeline</span>
+          <b className="mono num">{avgLatency}s</b>
+          <small className="muted">End-to-end generation time</small>
         </div>
       </div>
 
-      {/* Audit Checklist */}
-      <div className="audit-checklist-card">
-        <h3 className="checklist-title">Mid-Project Review Criteria Breakdown</h3>
-        <div className="checklist-items">
-          {auditCriteria.map((item, idx) => {
+      {/* Pipeline Stages */}
+      <div className="board-panel stagger-item" style={{ '--stagger': 4 } as React.CSSProperties}>
+        <div className="board-panel-head">
+          <h3>Pipeline Stages</h3>
+          <span className="mono small muted">4 active modules</span>
+        </div>
+
+        <div className="board-stage-list">
+          {stages.map((item, idx) => {
             const Icon = item.icon;
             return (
-              <div key={idx} className="checklist-row">
-                <div className="checklist-icon-wrap">
-                  <Icon className="w-5 h-5 text-purple-400" />
+              <div key={idx} className="board-stage-row">
+                <div className="board-stage-icon">
+                  <Icon className="w-4 h-4" />
                 </div>
-                <div className="checklist-content">
-                  <div className="checklist-row-top">
-                    <span className="checklist-item-title">{item.title}</span>
-                    <span className="status-tag-passed">
-                      <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 inline mr-1" />
+                <div className="board-stage-body">
+                  <div className="board-stage-top">
+                    <b>{item.title}</b>
+                    <span className="board-stage-status mono">
+                      <CheckCircle2 className="w-3 h-3" />
                       {item.status}
                     </span>
                   </div>
-                  <p className="checklist-item-desc">{item.description}</p>
+                  <p className="muted small">{item.description}</p>
                 </div>
               </div>
             );
@@ -144,3 +145,5 @@ export function AuditView({ models, gpuInfo }: AuditViewProps) {
     </div>
   );
 }
+
+export default AuditView;
