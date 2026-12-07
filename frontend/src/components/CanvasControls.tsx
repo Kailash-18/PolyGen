@@ -44,128 +44,113 @@ export function CanvasControls({
   const [showSettings, setShowSettings] = useState(false);
 
   return (
-    <div className="viewport-hud-pill-bar">
-      {/* 1. Turntable 360 Rotation Toggle */}
-      <button
-        type="button"
-        onClick={() => setAutoRotate((prev) => !prev)}
-        className={`hud-pill-btn ${autoRotate ? 'active' : ''}`}
-        title="Toggle 360° Turntable Rotation"
-      >
-        <RotateCw className={`w-3.5 h-3.5 ${autoRotate ? 'animate-spin-slow text-cyan-400' : 'text-slate-400'}`} />
-        <span className="hidden sm:inline">Turntable</span>
-        {autoRotate && <span className="hud-badge-dot" />}
-      </button>
-
-      <div className="hud-pill-divider" />
-
-      {/* 2. Shading Mode Switcher (PBR / Clay / Wire) */}
-      <div className="hud-shading-group">
-        {(['pbr', 'shaded', 'wireframe'] as RenderMode[]).map((mode) => (
-          <button
-            key={mode}
-            type="button"
-            onClick={() => setRenderMode(mode)}
-            className={`hud-sub-btn ${renderMode === mode ? 'active' : ''}`}
-            title={`Switch to ${mode.toUpperCase()} Shading`}
-          >
-            {mode === 'pbr' ? 'PBR' : mode === 'shaded' ? 'Clay' : 'Wire'}
-          </button>
-        ))}
-      </div>
-
-      <div className="hud-pill-divider" />
-
-      {/* 3. Exploded View Slider */}
-      <div className="hud-explode-container" title="Pull Apart Kinematic 3D Assembly">
-        <Layers className="w-3.5 h-3.5 text-purple-400 shrink-0" />
-        <span className="text-[11px] font-semibold text-slate-300 hidden md:inline">Explode</span>
-        <input
-          type="range"
-          min={0}
-          max={100}
-          step={1}
-          value={Math.round(explodeProgress * 100)}
-          onChange={(e) => setExplodeProgress(Number(e.target.value) / 100)}
-          className="hud-slider-input"
-        />
-        <span className="text-[10px] font-mono text-purple-300 w-7 text-right">
-          {Math.round(explodeProgress * 100)}%
-        </span>
-      </div>
-
-      <div className="hud-pill-divider" />
-
-      {/* 4. Instant HD Snapshot */}
-      <button
-        type="button"
-        onClick={onCaptureSnapshot}
-        className="hud-pill-btn"
-        title="Capture 4K Transparent Viewport Render"
-      >
-        <Camera className="w-3.5 h-3.5 text-emerald-400" />
-        <span className="hidden md:inline">Snapshot</span>
-      </button>
-
-      {/* 5. Studio Settings Popover (Camera Angles & Lighting) */}
-      <div className="relative">
+    <div className="studio-toolbar">
+      <div className="row">
         <button
           type="button"
-          onClick={() => setShowSettings((prev) => !prev)}
-          className={`hud-pill-btn ${showSettings ? 'active' : ''}`}
-          title="Camera Angles & Studio Lighting"
+          onClick={() => setAutoRotate((prev) => !prev)}
+          className={`btn btn--sm ${autoRotate ? 'btn--primary' : ''}`}
+          title="Toggle Turntable Rotation"
         >
-          <Sliders className="w-3.5 h-3.5 text-indigo-400" />
-          <span className="hidden lg:inline">Camera</span>
-          <ChevronDown className="w-3 h-3 opacity-60" />
+          <RotateCw className={`w-3.5 h-3.5 ${autoRotate ? 'animate-spin-slow' : ''}`} />
+          <span>Turntable</span>
         </button>
 
-        {showSettings && (
-          <>
-            <div className="fixed inset-0 z-40" onClick={() => setShowSettings(false)} />
-            <div className="hud-settings-dropdown">
-              <div className="text-[10px] font-bold text-slate-400 tracking-wider uppercase mb-2">
-                Camera Angles
-              </div>
-              <div className="grid grid-cols-2 gap-1.5 mb-3">
-                {(['isometric', 'front', 'side', 'top'] as CameraPreset[]).map((p) => (
-                  <button
-                    key={p}
-                    type="button"
-                    onClick={() => {
-                      setCameraPreset && setCameraPreset(p);
-                      setShowSettings(false);
-                    }}
-                    className={`hud-dropdown-btn ${cameraPreset === p ? 'active' : ''}`}
-                  >
-                    {p.toUpperCase()}
-                  </button>
-                ))}
-              </div>
+        <div className="board-filter-tabs">
+          {(['pbr', 'shaded', 'wireframe'] as RenderMode[]).map((mode) => (
+            <button
+              key={mode}
+              type="button"
+              onClick={() => setRenderMode(mode)}
+              className={`board-filter-tab ${renderMode === mode ? 'is-on' : ''}`}
+            >
+              {mode === 'pbr' ? 'PBR' : mode === 'shaded' ? 'Clay' : 'Wire'}
+            </button>
+          ))}
+        </div>
 
-              <div className="hud-dropdown-divider" />
+        <div className="studio-explode-group" title="Explode Assembly">
+          <Layers className="w-3.5 h-3.5 muted" />
+          <span className="small muted hidden md:inline">Explode</span>
+          <input
+            type="range"
+            min={0}
+            max={100}
+            step={1}
+            value={Math.round(explodeProgress * 100)}
+            onChange={(e) => setExplodeProgress(Number(e.target.value) / 100)}
+            className="hud-slider-input"
+          />
+          <span className="mono small num w-8 text-right">{Math.round(explodeProgress * 100)}%</span>
+        </div>
+      </div>
 
-              <div className="flex items-center justify-between text-[11px] font-semibold text-slate-300 mb-1.5 mt-2">
-                <div className="flex items-center gap-1.5">
-                  <Sun className="w-3.5 h-3.5 text-amber-400" />
-                  <span>Studio Lighting</span>
+      <div className="row">
+        <button
+          type="button"
+          onClick={onCaptureSnapshot}
+          className="btn btn--sm"
+          title="Save Viewport Snapshot"
+        >
+          <Camera className="w-3.5 h-3.5" />
+          <span>Snapshot</span>
+        </button>
+
+        <div className="relative">
+          <button
+            type="button"
+            onClick={() => setShowSettings((prev) => !prev)}
+            className={`btn btn--sm ${showSettings ? 'btn--primary' : ''}`}
+            title="Camera Angles & Lighting"
+          >
+            <Sliders className="w-3.5 h-3.5" />
+            <span>Camera</span>
+            <ChevronDown className="w-3 h-3 opacity-60" />
+          </button>
+
+          {showSettings && (
+            <>
+              <div className="fixed inset-0 z-40" onClick={() => setShowSettings(false)} />
+              <div className="hud-settings-dropdown studio-camera-popover">
+                <div className="label">Camera Angles</div>
+                <div className="grid grid-cols-2 gap-1.5 mb-3">
+                  {(['isometric', 'front', 'side', 'top'] as CameraPreset[]).map((p) => (
+                    <button
+                      key={p}
+                      type="button"
+                      onClick={() => {
+                        setCameraPreset && setCameraPreset(p);
+                        setShowSettings(false);
+                      }}
+                      className={`hud-dropdown-btn ${cameraPreset === p ? 'active' : ''}`}
+                    >
+                      {p.toUpperCase()}
+                    </button>
+                  ))}
                 </div>
-                <span className="font-mono text-amber-300 text-[10px]">
-                  {lightIntensity.toFixed(1)}x
-                </span>
+
+                <div className="hud-dropdown-divider" />
+
+                <div className="flex items-center justify-between text-[11px] font-medium mb-1.5 mt-2">
+                  <div className="flex items-center gap-1.5">
+                    <Sun className="w-3.5 h-3.5 muted" />
+                    <span>Light</span>
+                  </div>
+                  <span className="mono">{lightIntensity.toFixed(1)}x</span>
+                </div>
+                <input
+                  type="range"
+                  min={0.2}
+                  max={2.5}
+                  step={0.1}
+                  value={lightIntensity}
+                  onChange={(e) => setLightIntensity(Number(e.target.value))}
+                  className="hud-slider-input w-full"
+                />
               </div>
-              <input
-                type="range"
-                min={0.4}
-                max={2.6}
-                step={0.1}
-                value={lightIntensity}
-                onChange={(e) => setLightIntensity(Number(e.target.value))}
-                className="hud-slider-input w-full"
-              />
-            </div>
-          </>
-        )}
+            </>
+          )}
+        </div>
       </div>
     </div>
   );
