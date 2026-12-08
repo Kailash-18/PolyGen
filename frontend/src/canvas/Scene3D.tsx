@@ -1,6 +1,6 @@
 import { Suspense, useRef, useEffect, useMemo, useState } from 'react';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
-import { OrbitControls, Grid, Center, useGLTF, Html, ContactShadows } from '@react-three/drei';
+import { OrbitControls, Grid, useGLTF, Html, ContactShadows } from '@react-three/drei';
 import * as THREE from 'three';
 import type { RenderMode, CameraPreset, ViewportSettings } from '../types';
 // @ts-ignore
@@ -55,50 +55,6 @@ function PartLeaderBadge({
         </div>
       </div>
     </Html>
-  );
-}
-
-// Dynamic Floating Cyber Particles in 3D Space
-function CyberParticles({ count = 45 }: { count?: number }) {
-  const points = useMemo(() => {
-    const coords = new Float32Array(count * 3);
-    for (let i = 0; i < count; i++) {
-      coords[i * 3] = (Math.random() - 0.5) * 8.0;
-      coords[i * 3 + 1] = Math.random() * 4.5 + 0.2;
-      coords[i * 3 + 2] = (Math.random() - 0.5) * 8.0;
-    }
-    return coords;
-  }, [count]);
-
-  const geomRef = useRef<THREE.BufferGeometry>(null);
-
-  useFrame((_, delta) => {
-    if (!geomRef.current) return;
-    const pos = geomRef.current.attributes.position;
-    for (let i = 0; i < count; i++) {
-      let y = pos.getY(i) + delta * 0.15;
-      if (y > 4.8) y = 0.2;
-      pos.setY(i, y);
-    }
-    pos.needsUpdate = true;
-  });
-
-  return (
-    <points>
-      <bufferGeometry ref={geomRef}>
-        <bufferAttribute
-          attach="attributes-position"
-          args={[points, 3]}
-        />
-      </bufferGeometry>
-      <pointsMaterial
-        size={0.065}
-        color="#38bdf8"
-        transparent
-        opacity={0.45}
-        blending={THREE.AdditiveBlending}
-      />
-    </points>
   );
 }
 
@@ -276,51 +232,6 @@ function LoadedModel({
   );
 }
 
-function FallbackGeometry({
-  renderMode,
-  autoRotate,
-  settings
-}: {
-  renderMode: RenderMode;
-  autoRotate: boolean;
-  settings: ViewportSettings;
-}) {
-  const meshRef = useRef<THREE.Mesh>(null);
-
-  useFrame((_, delta) => {
-    if (autoRotate && meshRef.current) {
-      meshRef.current.rotation.y += delta * 0.4;
-    }
-  });
-
-  let geomColor = '#6366f1';
-  let roughnessVal = 0.3 * settings.roughnessMultiplier;
-  let metalnessVal = 0.4 * settings.metalnessMultiplier;
-  const isWire = renderMode === 'wireframe';
-
-  if (renderMode === 'shaded') {
-    geomColor = settings.clayColor || '#e2e8f0';
-    roughnessVal = 0.55;
-    metalnessVal = 0.1;
-  } else if (renderMode === 'wireframe') {
-    geomColor = settings.wireframeColor || '#00f0ff';
-  }
-
-  return (
-    <Center top>
-      <mesh ref={meshRef} castShadow={settings.showShadows} receiveShadow={settings.showShadows}>
-        <torusKnotGeometry args={[0.9, 0.32, 128, 32]} />
-        <meshStandardMaterial
-          color={geomColor}
-          roughness={Math.max(0.05, Math.min(1.0, roughnessVal))}
-          metalness={Math.max(0.0, Math.min(1.0, metalnessVal))}
-          wireframe={isWire}
-        />
-      </mesh>
-    </Center>
-  );
-}
-
 function CameraRig({
   preset,
   resetTrigger,
@@ -422,15 +333,6 @@ export function Scene3D({
 }: Scene3DProps) {
   return (
     <div className="scene-container">
-      {/* Cybernetic HUD Reticle Overlay */}
-      <div className="canvas-hud-overlay pointer-events-none">
-        <i className="br tl" />
-        <i className="br tr" />
-        <i className="br bl" />
-        <i className="br brr" />
-        <div className="hud-radar-ring" />
-      </div>
-
       <Canvas
         shadows={settings.showShadows}
         camera={{ position: [0, 1.2, 4.4], fov: 38 }}
@@ -438,17 +340,17 @@ export function Scene3D({
           antialias: true,
           preserveDrawingBuffer: true,
           toneMapping: THREE.ACESFilmicToneMapping,
-          toneMappingExposure: 1.35
+          toneMappingExposure: 1.0
         }}
       >
         {/* Balanced Ambient & Hemisphere Lighting */}
-        <ambientLight intensity={lightIntensity * 1.2} />
-        <hemisphereLight args={['#ffffff', '#1e293b', lightIntensity * 1.1]} />
+        <ambientLight intensity={lightIntensity * 0.65} />
+        <hemisphereLight args={['#ffffff', '#1e293b', lightIntensity * 0.6]} />
 
         {/* Studio Key Light (warm white with soft shadow) */}
         <directionalLight
           position={[5, 9, 6]}
-          intensity={lightIntensity * 2.2}
+          intensity={lightIntensity * 1.4}
           castShadow={settings.showShadows}
           shadow-mapSize-width={2048}
           shadow-mapSize-height={2048}
@@ -458,58 +360,49 @@ export function Scene3D({
         {/* Fill Light (cool sky blue for clear silhouette) */}
         <directionalLight
           position={[-6, 6, -4]}
-          intensity={lightIntensity * 1.4}
+          intensity={lightIntensity * 0.75}
           color="#93c5fd"
         />
 
         {/* Rim / Back Light (electric violet/cyan accent for edge definition) */}
         <directionalLight
           position={[0, 6, -7]}
-          intensity={lightIntensity * 1.6}
+          intensity={lightIntensity * 0.85}
           color="#a855f7"
         />
 
         {/* Under-Bounce Uplight */}
         <pointLight
           position={[0, -2, 0]}
-          intensity={lightIntensity * 0.7}
+          intensity={lightIntensity * 0.35}
           color="#38bdf8"
         />
 
         {/* 3D Model with Suspense */}
         <Suspense fallback={<LoadingSpinner />}>
-          {modelUrl ? (
-            <LoadedModel
-              key={modelUrl}
-              url={modelUrl}
-              renderMode={renderMode}
-              explodeProgress={explodeProgress}
-              settings={settings}
-            />
-          ) : (
-            <FallbackGeometry
-              renderMode={renderMode}
-              autoRotate={autoRotate}
-              settings={settings}
-            />
+          {modelUrl && (
+            <>
+              <LoadedModel
+                key={modelUrl}
+                url={modelUrl}
+                renderMode={renderMode}
+                explodeProgress={explodeProgress}
+                settings={settings}
+              />
+              <StudioPedestal />
+              <ContactShadows
+                position={[0, 0, 0]}
+                opacity={0.7}
+                scale={7.5}
+                blur={1.8}
+                far={3.5}
+              />
+            </>
           )}
         </Suspense>
 
         {/* Center of Mass & Kinematics Axes */}
-        {showKinematics && <KinematicsAxes position={[0, 0.9, 0]} />}
-
-        {/* Ambient Floating Dust / Cyber Particles */}
-        <CyberParticles count={45} />
-
-        {/* Studio Pedestal & Contact Soft Shadows */}
-        <StudioPedestal />
-        <ContactShadows
-          position={[0, 0, 0]}
-          opacity={0.7}
-          scale={7.5}
-          blur={1.8}
-          far={3.5}
-        />
+        {showKinematics && modelUrl && <KinematicsAxes position={[0, 0.9, 0]} />}
 
         {/* Studio Grid Floor */}
         {settings.showGrid && (
@@ -533,33 +426,6 @@ export function Scene3D({
           autoRotate={autoRotate}
         />
       </Canvas>
-
-      {/* Cybernetic HUD Frame Overlay */}
-      <div className="canvas-hud-overlay pointer-events-none select-none">
-        {/* Corner Reticles */}
-        <div className="hud-corner tl" />
-        <div className="hud-corner tr" />
-        <div className="hud-corner bl" />
-        <div className="hud-corner br" />
-
-        {/* Top Left Telemetry Tag */}
-        <div className="hud-telemetry-tag">
-          <span className="hud-beacon-dot" />
-          <span className="hud-tag-title">SYS.3D // KINEMATICS ACTIVE</span>
-          <span className="hud-tag-divider">|</span>
-          <span className="hud-tag-sub">60 FPS · PBR SHADER · ACES FILMIC</span>
-        </div>
-
-        {/* Center Subtle Targeting Reticle */}
-        <div className="hud-crosshair-center">
-          <div className="hud-reticle-circle" />
-          <div className="hud-cross-line x" />
-          <div className="hud-cross-line y" />
-        </div>
-
-        {/* Subtle Laser Scanline Sweep */}
-        <div className="hud-scanline-laser" />
-      </div>
     </div>
   );
 }
