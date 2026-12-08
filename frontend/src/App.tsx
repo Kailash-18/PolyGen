@@ -16,6 +16,7 @@ import { TexturePreviewModal } from './components/TexturePreviewModal';
 import { BomDrawer } from './components/BomDrawer';
 import { ViewportCustomizer } from './components/ViewportCustomizer';
 import { SampleModal, type SampleItem } from './components/SampleModal';
+import { InteractiveBackground } from './components/InteractiveBackground';
 import type { ModelMetadata, ProgressUpdate, ActiveTab, RenderMode, CameraPreset, ViewportSettings } from './types';
 
 const API_BASE = typeof window !== 'undefined'
@@ -40,12 +41,12 @@ function AuthenticatedStudio() {
   // 3D Viewport Controls & Customization
   const [renderMode, setRenderMode] = useState<RenderMode>('pbr');
   const [autoRotate, setAutoRotate] = useState(false);
-  const [lightIntensity, setLightIntensity] = useState(1.2);
+  const [lightIntensity, setLightIntensity] = useState(0.75);
   const [explodeProgress, setExplodeProgress] = useState(0);
 
   // Custom Studio Features
   const [viewportSettings, setViewportSettings] = useState<ViewportSettings>({
-    showGrid: true,
+    showGrid: false,
     showShadows: true,
     clayColor: '#cbd5e1',
     wireframeColor: '#38bdf8',
@@ -77,16 +78,13 @@ function AuthenticatedStudio() {
     }
   };
 
-  // Fetch initial health and library models on load
+  // Fetch initial health and library models on load (do not auto-load a sample model on startup)
   const loadModels = () => {
     fetch(`${API_BASE}/api/models`)
       .then((res) => res.json())
       .then((data) => {
         if (data.models && Array.isArray(data.models)) {
           setModelsList(data.models);
-          if (!activeModel && data.models.length > 0) {
-            setActiveModel(data.models[0]);
-          }
         }
       })
       .catch((err) => console.warn('Could not load models list:', err));
@@ -101,19 +99,16 @@ function AuthenticatedStudio() {
       .catch((err) => console.warn('Backend not yet reachable on port 8000:', err));
 
     loadModels();
-
-    const pending = localStorage.getItem('polygen_pending_prompt');
-    if (pending && pending.trim()) {
-      localStorage.removeItem('polygen_pending_prompt');
-      setPrompt(pending.trim());
-      setTimeout(() => {
-        handleGenerate(pending.trim());
-      }, 400);
-    }
   }, []);
 
-  const handleGenerate = (customPrompt?: string) => {
+  const handleGenerate = (
+    customPrompt?: string,
+    customStyle?: string,
+    customFaces?: number
+  ) => {
     const activeText = (customPrompt !== undefined ? customPrompt : prompt).trim();
+    const activeStyle = customStyle !== undefined ? customStyle : stylePreset;
+    const activeFaces = customFaces !== undefined ? customFaces : targetFaces;
     if (!activeText || isLoading) return;
 
     setIsLoading(true);
@@ -130,8 +125,8 @@ function AuthenticatedStudio() {
 
       ws.onopen = () => {
         ws.send(JSON.stringify({
-          prompt: `${activeText} (${stylePreset})${negativePrompt.trim() ? ` [Negative: ${negativePrompt.trim()}]` : ''}`,
-          target_faces: targetFaces,
+          prompt: `${activeText} (${activeStyle})${negativePrompt.trim() ? ` [Negative: ${negativePrompt.trim()}]` : ''}`,
+          target_faces: activeFaces,
           detail_level: 'high'
         }));
       };
@@ -227,83 +222,131 @@ function AuthenticatedStudio() {
   const hasTextures = !!(activeModel?.textures && Object.keys(activeModel.textures).length > 0);
 
   return (
-    <div className="app-container">
+    <div className="sentinel-shell">
       <Navbar
         activeTab={activeTab}
         setActiveTab={setActiveTab}
         gpuInfo={gpuInfo}
       />
 
-      <main className="workspace-layout">
+      <main className="sentinel-main-board studio-board-tight">
         {activeTab === 'studio' && (
-          <section className="viewport-area">
-            <CanvasControls
-              renderMode={renderMode}
-              setRenderMode={setRenderMode}
-              autoRotate={autoRotate}
-              setAutoRotate={setAutoRotate}
-              lightIntensity={lightIntensity}
-              setLightIntensity={setLightIntensity}
-              hasTextures={hasTextures}
-              onOpenTextures={() => setTextureModalModel(activeModel)}
-              explodeProgress={explodeProgress}
-              setExplodeProgress={setExplodeProgress}
-              onOpenBom={() => {
-                if (activeModel) setBomModalModelId(activeModel.model_id);
-              }}
-              onToggleCustomizer={() => setIsCustomizerOpen((prev) => !prev)}
-              isCustomizerOpen={isCustomizerOpen}
-              onCaptureSnapshot={handleCaptureSnapshot}
-              cameraPreset={cameraPreset}
-              setCameraPreset={setCameraPreset}
-            />
+          <div className="wrap route studio-wrap-wide">
+            <div className="studio-head-bar">
+              <div className="row">
+                <span className="eyebrow">Workspace</span>
+                <h1 className="studio-head-title">3D Studio</h1>
+              </div>
 
-            <Scene3D
-              modelUrl={currentGlbUrl}
-              renderMode={renderMode}
-              autoRotate={autoRotate}
-              lightIntensity={lightIntensity}
-              explodeProgress={explodeProgress}
-              settings={viewportSettings}
-              cameraPreset={cameraPreset}
-              resetTrigger={resetTrigger}
-            />
+              <div className="row">
+                {activeModel && (
+                  <>
+                    <span className="badge badge--ok">#{activeModel.model_id.replace(/^week\d+_?/i, '')}</span>
+                    {activeModel.urls?.glb && (
+                      <a
+                        href={`${API_BASE}${activeModel.urls.glb}`}
+                        download={`polygen_${activeModel.model_id}.glb`}
+                        className="btn btn--sm"
+                      >
+                        Export GLB
+                      </a>
+                    )}
+                    {activeModel.urls?.obj && (
+                      <a
+                        href={`${API_BASE}${activeModel.urls.obj}`}
+                        download={`polygen_${activeModel.model_id}.obj`}
+                        className="btn btn--sm"
+                      >
+                        Export OBJ
+                      </a>
+                    )}
+                  </>
+                )}
+              </div>
+            </div>
 
-            <ViewportCustomizer
-              isOpen={isCustomizerOpen}
-              onClose={() => setIsCustomizerOpen(false)}
-              settings={viewportSettings}
-              setSettings={setViewportSettings}
-              cameraPreset={cameraPreset}
-              setCameraPreset={setCameraPreset}
-              onResetCamera={() => {
-                setCameraPreset('default');
-                setResetTrigger((prev) => prev + 1);
-              }}
-            />
+            <div className="card studio-panel">
+              <CanvasControls
+                renderMode={renderMode}
+                setRenderMode={setRenderMode}
+                autoRotate={autoRotate}
+                setAutoRotate={setAutoRotate}
+                lightIntensity={lightIntensity}
+                setLightIntensity={setLightIntensity}
+                hasTextures={hasTextures}
+                onOpenTextures={() => setTextureModalModel(activeModel)}
+                explodeProgress={explodeProgress}
+                setExplodeProgress={setExplodeProgress}
+                onOpenBom={() => {
+                  if (activeModel) setBomModalModelId(activeModel.model_id);
+                }}
+                onToggleCustomizer={() => setIsCustomizerOpen((prev) => !prev)}
+                isCustomizerOpen={isCustomizerOpen}
+                onCaptureSnapshot={handleCaptureSnapshot}
+                cameraPreset={cameraPreset}
+                setCameraPreset={setCameraPreset}
+              />
 
-            <ProgressBar progressData={progressData} />
+              <div className="studio-canvas-frame">
+                <Scene3D
+                  modelUrl={currentGlbUrl}
+                  renderMode={renderMode}
+                  autoRotate={autoRotate}
+                  lightIntensity={lightIntensity}
+                  explodeProgress={explodeProgress}
+                  settings={viewportSettings}
+                  cameraPreset={cameraPreset}
+                  resetTrigger={resetTrigger}
+                />
+
+                {!activeModel && !isLoading && (
+                  <div className="studio-empty-overlay">
+                    <p>Describe a 3D model below or pick from Samples.</p>
+                    <div className="row">
+                      <button type="button" onClick={() => setActiveTab('explore')} className="btn btn--sm glossy-btn">
+                        Browse Samples
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                <ViewportCustomizer
+                  isOpen={isCustomizerOpen}
+                  onClose={() => setIsCustomizerOpen(false)}
+                  settings={viewportSettings}
+                  setSettings={setViewportSettings}
+                  cameraPreset={cameraPreset}
+                  setCameraPreset={setCameraPreset}
+                  onResetCamera={() => {
+                    setCameraPreset('default');
+                    setResetTrigger((prev) => prev + 1);
+                  }}
+                />
+
+                <ProgressBar progressData={progressData} />
+              </div>
+
+              <PromptBar
+                prompt={prompt}
+                setPrompt={setPrompt}
+                targetFaces={targetFaces}
+                setTargetFaces={setTargetFaces}
+                stylePreset={stylePreset}
+                setStylePreset={setStylePreset}
+                onGenerate={handleGenerate}
+                isLoading={isLoading}
+                onOpenSamples={() => setIsSampleModalOpen(true)}
+                negativePrompt={negativePrompt}
+                setNegativePrompt={setNegativePrompt}
+              />
+            </div>
 
             <StatsCard
               model={activeModel}
               apiBase={API_BASE}
               onOpenTextures={() => setTextureModalModel(activeModel)}
             />
-
-            <PromptBar
-              prompt={prompt}
-              setPrompt={setPrompt}
-              targetFaces={targetFaces}
-              setTargetFaces={setTargetFaces}
-              stylePreset={stylePreset}
-              setStylePreset={setStylePreset}
-              onGenerate={handleGenerate}
-              isLoading={isLoading}
-              onOpenSamples={() => setIsSampleModalOpen(true)}
-              negativePrompt={negativePrompt}
-              setNegativePrompt={setNegativePrompt}
-            />
-          </section>
+          </div>
         )}
 
         {activeTab === 'explore' && (
@@ -313,6 +356,7 @@ function AuthenticatedStudio() {
               setStylePreset(selectedStyle);
               setTargetFaces(selectedFaces);
               setActiveTab('studio');
+              handleGenerate(selectedPrompt, selectedStyle, selectedFaces);
             }}
           />
         )}
@@ -345,6 +389,7 @@ function AuthenticatedStudio() {
           setStylePreset(sample.style);
           setTargetFaces(sample.faces);
           setIsSampleModalOpen(false);
+          handleGenerate(sample.prompt, sample.style, sample.faces);
         }}
       />
 
@@ -382,6 +427,7 @@ export function App() {
   return (
     <ThemeProvider>
       <AuthProvider>
+        <InteractiveBackground />
         <RootApp />
       </AuthProvider>
     </ThemeProvider>
