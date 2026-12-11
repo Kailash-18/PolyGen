@@ -37,7 +37,7 @@ app.add_middleware(
 
 geometry_engine = GeometryEngine()
 mesh_optimizer = MeshOptimizer(target_polycount=settings.DEFAULT_DECIMATION_TARGET)
-texture_engine = TextureEngine(resolution=512)
+texture_engine = TextureEngine(resolution=settings.TEXTURE_RESOLUTION)
 asset_exporter = AssetExporter(output_root=settings.OUTPUTS_DIR)
 
 app.mount("/outputs", StaticFiles(directory=str(settings.OUTPUTS_DIR)), name="outputs")
@@ -65,8 +65,10 @@ class RegisterRequest(BaseModel):
     password: str = Field(..., description="Password")
     email: str = Field(default="admin@polygen.ai", description="Email address")
 
-# In-memory registered users dictionary with default admin account
-USERS_DB = {
+# Persistent JSON user store with default admin account
+USERS_FILE = Path(__file__).resolve().parent.parent / "users.json"
+
+DEFAULT_USERS = {
     "admin": {
         "username": "admin",
         "password": "admin",
@@ -76,13 +78,40 @@ USERS_DB = {
     }
 }
 
+def _load_users() -> dict:
+    if USERS_FILE.exists():
+        try:
+            data = json.loads(USERS_FILE.read_text(encoding="utf-8"))
+            if isinstance(data, dict) and "admin" in data:
+                return data
+        except Exception:
+            pass
+    return dict(DEFAULT_USERS)
+
+def _save_users(users: dict) -> None:
+    try:
+        USERS_FILE.write_text(json.dumps(users, indent=2), encoding="utf-8")
+    except Exception:
+        pass
+
+USERS_DB = _load_users()
+
+def _find_user(identifier: str):
+    key = identifier.strip().lower()
+    if key in USERS_DB:
+        return USERS_DB[key]
+    for u in USERS_DB.values():
+        if u["username"].lower() == key or u["email"].lower() == key:
+            return u
+    return None
+
 @app.post("/api/auth/login")
 async def auth_login(req: LoginRequest):
     """
-    Validates user credentials securely without revealing credentials in error messages.
+    Validates user credentials against the persistent user store.
     """
-    user = USERS_DB.get(req.username)
-    if not user or user["password"] != req.password:
+    user = _find_user(req.username)
+    if not user or user["password"] != req.password.strip():
         raise HTTPException(
             status_code=401,
             detail="Wrong credentials"
@@ -104,28 +133,33 @@ async def auth_login(req: LoginRequest):
 @app.post("/api/auth/register")
 async def auth_register(req: RegisterRequest):
     """
-    Registers a new user account into the system.
+    Registers a new user account and persists it to users.json.
     """
-    if req.username in USERS_DB and req.username != "admin":
+    uname = req.username.strip()
+    if not uname or len(req.password.strip()) < 3:
+        raise HTTPException(status_code=400, detail="Username and password (3+ chars) required")
+
+    if _find_user(uname):
         raise HTTPException(status_code=400, detail="Username already exists")
 
-    USERS_DB[req.username] = {
-        "username": req.username,
-        "password": req.password,
-        "display_name": req.username.capitalize(),
+    USERS_DB[uname.lower()] = {
+        "username": uname,
+        "password": req.password.strip(),
+        "display_name": uname.capitalize(),
         "role": "StudioDeveloper",
-        "email": req.email
+        "email": req.email.strip()
     }
+    _save_users(USERS_DB)
 
     return {
         "status": "registered",
         "access_token": f"polygen-token-{uuid.uuid4()}",
         "token_type": "bearer",
         "user": {
-            "username": req.username,
-            "display_name": req.username.capitalize(),
-            "role": USERS_DB[req.username]["role"],
-            "email": req.email
+            "username": uname,
+            "display_name": uname.capitalize(),
+            "role": USERS_DB[uname.lower()]["role"],
+            "email": req.email.strip()
         }
     }
 
@@ -148,6 +182,7 @@ class GenerationRequest(BaseModel):
     prompt: str = Field(..., json_schema_extra={"example": "A rusted medieval broadsword with a glowing blue sapphire in the hilt"})
     target_faces: int = Field(default=10000, description="Target polygon count after decimation")
     detail_level: str = Field(default="high", description="Geometry detail: low, medium, high")
+    gemini_api_key: str = Field(default="", description="Optional Gemini API key for arbitrary 3D shape synthesis")
 
 class ExplodeRequest(BaseModel):
     progress: float = Field(default=0.75, ge=0.0, le=1.0, description="Exploded view trajectory factor 0.0 to 1.0")
@@ -191,6 +226,9 @@ async def health_check():
         "service": settings.PROJECT_NAME,
         "version": settings.VERSION,
         "gpu": gpu_info,
+        "qem_available": True,
+        "gemini_configured": bool(settings.GEMINI_API_KEY),
+        "texture_resolution": settings.TEXTURE_RESOLUTION,
         "outputs_directory": str(settings.OUTPUTS_DIR)
     }
 
@@ -199,7 +237,7 @@ async def generate_asset(req: GenerationRequest):
     start_time = time.time()
     model_id = str(uuid.uuid4())[:8]
 
-    raw_mesh = geometry_engine.generate_mesh(req.prompt, req.detail_level)
+    raw_mesh = geometry_engine.generate_mesh(req.prompt, req.detail_level, gemini_api_key=req.gemini_api_key)
     cleaned_mesh = mesh_optimizer.clean_and_repair(raw_mesh)
     decimated_mesh, decimation_stats = mesh_optimizer.decimate(cleaned_mesh, target_faces=req.target_faces)
     uv_mesh = mesh_optimizer.compute_uv_unwrapping(decimated_mesh)
@@ -225,6 +263,7 @@ async def generate_asset(req: GenerationRequest):
         },
         "urls": {
             "glb": export_info["glb_url"],
+            "gltf": export_info["gltf_url"],
             "obj": export_info["obj_url"]
         }
     }
@@ -266,6 +305,7 @@ async def websocket_generate(websocket: WebSocket):
         prompt = req_json.get("prompt", "Medieval sword")
         target_faces = int(req_json.get("target_faces", 10000))
         detail_level = req_json.get("detail_level", "high")
+        gemini_api_key = req_json.get("gemini_api_key", "")
 
         model_id = str(uuid.uuid4())[:8]
         start_time = time.time()
@@ -277,7 +317,7 @@ async def websocket_generate(websocket: WebSocket):
             "progress": 25,
             "message": f"Ingesting prompt '{prompt}' into 3D geometry engine..."
         })
-        raw_mesh = geometry_engine.generate_mesh(prompt, detail_level)
+        raw_mesh = geometry_engine.generate_mesh(prompt, detail_level, gemini_api_key=gemini_api_key)
 
         await websocket.send_json({
             "step": 2,
@@ -294,7 +334,7 @@ async def websocket_generate(websocket: WebSocket):
             "total_steps": 4,
             "stage": "UV Parameterization & Texturing",
             "progress": 80,
-            "message": "Computing conformal UV coordinates and synthesizing PBR materials..."
+            "message": "Computing conformal UV coordinates and baking 1024px PBR maps..."
         })
         uv_mesh = mesh_optimizer.compute_uv_unwrapping(decimated_mesh)
         pbr_maps = texture_engine.synthesize_pbr_maps(prompt, uv_mesh)
@@ -303,9 +343,9 @@ async def websocket_generate(websocket: WebSocket):
         await websocket.send_json({
             "step": 4,
             "total_steps": 4,
-            "stage": "GLB Packaging",
+            "stage": "GLB & GLTF Packaging",
             "progress": 95,
-            "message": "Exporting binary GLB & OBJ ready for Unreal/Unity & Three.js..."
+            "message": "Exporting GLB, GLTF & OBJ ready for Unreal/Unity & Three.js..."
         })
         export_info = asset_exporter.export_asset(textured_mesh, model_id, pbr_maps=pbr_maps)
         mesh_stats = mesh_optimizer.get_mesh_stats(textured_mesh)
@@ -325,6 +365,7 @@ async def websocket_generate(websocket: WebSocket):
             },
             "urls": {
                 "glb": export_info["glb_url"],
+                "gltf": export_info["gltf_url"],
                 "obj": export_info["obj_url"]
             }
         }
@@ -366,6 +407,18 @@ async def get_model(model_id: str):
         raise HTTPException(status_code=404, detail="Model not found")
     with open(meta_file, "r", encoding="utf-8") as meta_f:
         return json.load(meta_f)
+
+@app.delete("/api/models/{model_id}")
+async def delete_model(model_id: str):
+    import shutil
+    clean_id = model_id.replace("-", "").replace("_", "")
+    if not clean_id.isalnum():
+        raise HTTPException(status_code=400, detail="Invalid model ID")
+    model_dir = settings.OUTPUTS_DIR / model_id
+    if not model_dir.exists() or not model_dir.is_dir():
+        raise HTTPException(status_code=404, detail="Model not found")
+    shutil.rmtree(model_dir)
+    return {"status": "deleted", "model_id": model_id}
 
 
 from app.pipeline.bom import generate_assembly_bom, list_available_boms, estimate_manufacturing_cost, AssemblyBOM

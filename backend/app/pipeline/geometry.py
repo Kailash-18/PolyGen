@@ -1391,9 +1391,275 @@ class GeometryEngine:
         return trimesh.util.concatenate(parts)
 
     # -------------------------------------------------------------------------
+    # ADDITIONAL EVERYDAY & ENGINEERING ARCHETYPES
+    # -------------------------------------------------------------------------
+    def _create_lamp(self) -> trimesh.Trimesh:
+        parts = []
+        base = _cylinder_y(radius=0.35, height=0.08, sections=32)
+        base.apply_translation([0, 0.04, 0])
+        _set_colors(base, [45, 50, 60, 255])
+        parts.append(base)
+        stem = _cylinder_y(radius=0.04, height=1.1, sections=20)
+        stem.apply_translation([0, 0.6, 0])
+        _set_colors(stem, [180, 185, 195, 255])
+        parts.append(stem)
+        shade = trimesh.creation.cone(radius=0.48, height=0.45, sections=32)
+        shade.apply_transform(trimesh.transformations.rotation_matrix(-math.pi / 2, [1, 0, 0]))
+        shade.apply_translation([0, 1.25, 0])
+        _set_colors(shade, [235, 225, 200, 255])
+        parts.append(shade)
+        bulb = trimesh.creation.icosphere(subdivisions=2, radius=0.11)
+        bulb.apply_translation([0, 1.08, 0])
+        _set_colors(bulb, [255, 235, 160, 255])
+        parts.append(bulb)
+        return trimesh.util.concatenate(parts)
+
+    def _create_camera(self) -> trimesh.Trimesh:
+        parts = []
+        body = trimesh.creation.box(extents=[1.2, 0.72, 0.45])
+        body.apply_translation([0, 0.42, 0])
+        _set_colors(body, [32, 35, 42, 255])
+        parts.append(body)
+        grip = trimesh.creation.box(extents=[0.22, 0.70, 0.54])
+        grip.apply_translation([0.52, 0.42, 0.06])
+        _set_colors(grip, [22, 24, 28, 255])
+        parts.append(grip)
+        prism = trimesh.creation.box(extents=[0.42, 0.22, 0.36])
+        prism.apply_translation([0, 0.86, 0.02])
+        _set_colors(prism, [48, 52, 60, 255])
+        parts.append(prism)
+        barrel = _cylinder_z(radius=0.28, height=0.48, sections=32)
+        barrel.apply_translation([-0.06, 0.42, 0.42])
+        _set_colors(barrel, [26, 28, 34, 255])
+        parts.append(barrel)
+        glass = _cylinder_z(radius=0.22, height=0.06, sections=32)
+        glass.apply_translation([-0.06, 0.42, 0.65])
+        _set_colors(glass, [60, 140, 230, 255])
+        parts.append(glass)
+        shutter = _cylinder_y(radius=0.07, height=0.06, sections=20)
+        shutter.apply_translation([0.46, 0.80, 0.10])
+        _set_colors(shutter, [205, 210, 220, 255])
+        parts.append(shutter)
+        return trimesh.util.concatenate(parts)
+
+    def _create_headphones(self) -> trimesh.Trimesh:
+        parts = []
+        band = _torus_y(major_radius=0.62, minor_radius=0.065, major_sections=36)
+        band.apply_transform(trimesh.transformations.rotation_matrix(math.pi / 2, [1, 0, 0]))
+        band.apply_translation([0, 0.72, 0])
+        _set_colors(band, [36, 40, 48, 255])
+        parts.append(band)
+        for sx in [-0.62, 0.62]:
+            cup = _cylinder_x(radius=0.24, height=0.14, sections=28)
+            cup.apply_translation([sx, 0.44, 0])
+            _set_colors(cup, [52, 58, 70, 255])
+            parts.append(cup)
+            pad = _cylinder_x(radius=0.23, height=0.07, sections=28)
+            pad.apply_translation([sx * 0.88, 0.44, 0])
+            _set_colors(pad, [24, 24, 28, 255])
+            parts.append(pad)
+        return trimesh.util.concatenate(parts)
+
+    def _create_laptop(self) -> trimesh.Trimesh:
+        parts = []
+        base = trimesh.creation.box(extents=[1.4, 0.06, 0.95])
+        base.apply_translation([0, 0.03, 0.1])
+        _set_colors(base, [175, 182, 192, 255])
+        parts.append(base)
+        kb = trimesh.creation.box(extents=[1.15, 0.02, 0.42])
+        kb.apply_translation([0, 0.065, -0.05])
+        _set_colors(kb, [30, 32, 38, 255])
+        parts.append(kb)
+        lid = trimesh.creation.box(extents=[1.4, 0.90, 0.04])
+        lid.apply_transform(trimesh.transformations.rotation_matrix(-0.26, [1, 0, 0]))
+        lid.apply_translation([0, 0.48, -0.45])
+        _set_colors(lid, [175, 182, 192, 255])
+        parts.append(lid)
+        screen = trimesh.creation.box(extents=[1.30, 0.80, 0.02])
+        screen.apply_transform(trimesh.transformations.rotation_matrix(-0.26, [1, 0, 0]))
+        screen.apply_translation([0, 0.48, -0.43])
+        _set_colors(screen, [25, 36, 62, 255])
+        parts.append(screen)
+        return trimesh.util.concatenate(parts)
+
+    def _create_bicycle(self) -> trimesh.Trimesh:
+        parts = []
+        for sz in [-0.65, 0.65]:
+            tire = trimesh.creation.torus(major_radius=0.38, minor_radius=0.05, major_sections=32, minor_sections=16)
+            tire.apply_transform(trimesh.transformations.rotation_matrix(math.pi / 2, [0, 1, 0]))
+            tire.apply_translation([0, 0.42, sz])
+            _set_colors(tire, [28, 30, 34, 255])
+            parts.append(tire)
+            hub = _cylinder_x(radius=0.05, height=0.14, sections=16)
+            hub.apply_translation([0, 0.42, sz])
+            _set_colors(hub, [190, 195, 205, 255])
+            parts.append(hub)
+        frame_main = _cylinder_z(radius=0.03, height=0.85, sections=16)
+        frame_main.apply_transform(trimesh.transformations.rotation_matrix(-0.35, [1, 0, 0]))
+        frame_main.apply_translation([0, 0.66, 0.05])
+        _set_colors(frame_main, [210, 45, 55, 255])
+        parts.append(frame_main)
+        seat_post = _cylinder_y(radius=0.028, height=0.65, sections=16)
+        seat_post.apply_translation([0, 0.68, -0.18])
+        _set_colors(seat_post, [210, 45, 55, 255])
+        parts.append(seat_post)
+        saddle = trimesh.creation.box(extents=[0.14, 0.06, 0.26])
+        saddle.apply_translation([0, 1.02, -0.20])
+        _set_colors(saddle, [30, 30, 34, 255])
+        parts.append(saddle)
+        fork = _cylinder_y(radius=0.028, height=0.68, sections=16)
+        fork.apply_transform(trimesh.transformations.rotation_matrix(-0.22, [1, 0, 0]))
+        fork.apply_translation([0, 0.72, 0.52])
+        _set_colors(fork, [190, 195, 205, 255])
+        parts.append(fork)
+        bar = _cylinder_x(radius=0.024, height=0.56, sections=16)
+        bar.apply_translation([0, 1.04, 0.44])
+        _set_colors(bar, [40, 44, 52, 255])
+        parts.append(bar)
+        return trimesh.util.concatenate(parts)
+
+    def _create_helicopter(self) -> trimesh.Trimesh:
+        parts = []
+        cabin = trimesh.creation.icosphere(subdivisions=3, radius=0.45)
+        cabin.apply_scale([0.9, 0.85, 1.45])
+        cabin.apply_translation([0, 0.55, 0.15])
+        _set_colors(cabin, [45, 95, 175, 255])
+        parts.append(cabin)
+        tail = _cylinder_z(radius=0.09, height=1.25, sections=18)
+        tail.apply_translation([0, 0.62, -0.95])
+        _set_colors(tail, [180, 188, 198, 255])
+        parts.append(tail)
+        fin = trimesh.creation.box(extents=[0.04, 0.36, 0.22])
+        fin.apply_translation([0, 0.78, -1.52])
+        _set_colors(fin, [215, 65, 55, 255])
+        parts.append(fin)
+        mast = _cylinder_y(radius=0.05, height=0.24, sections=16)
+        mast.apply_translation([0, 1.02, 0.05])
+        _set_colors(mast, [50, 54, 62, 255])
+        parts.append(mast)
+        for ang in [0, math.pi / 2]:
+            blade = trimesh.creation.box(extents=[2.3, 0.02, 0.10])
+            blade.apply_transform(trimesh.transformations.rotation_matrix(ang, [0, 1, 0]))
+            blade.apply_translation([0, 1.14, 0.05])
+            _set_colors(blade, [32, 36, 42, 255])
+            parts.append(blade)
+        for sx in [-0.36, 0.36]:
+            skid = _cylinder_z(radius=0.03, height=1.35, sections=14)
+            skid.apply_translation([sx, 0.05, 0.10])
+            _set_colors(skid, [60, 65, 75, 255])
+            parts.append(skid)
+        return trimesh.util.concatenate(parts)
+
+    def _create_guitar(self) -> trimesh.Trimesh:
+        parts = []
+        lower = _cylinder_z(radius=0.38, height=0.14, sections=32)
+        lower.apply_translation([0, 0.42, 0])
+        _set_colors(lower, [165, 82, 36, 255])
+        parts.append(lower)
+        upper = _cylinder_z(radius=0.28, height=0.14, sections=32)
+        upper.apply_translation([0, 0.78, 0])
+        _set_colors(upper, [165, 82, 36, 255])
+        parts.append(upper)
+        neck = trimesh.creation.box(extents=[0.11, 0.92, 0.06])
+        neck.apply_translation([0, 1.42, 0.02])
+        _set_colors(neck, [92, 56, 34, 255])
+        parts.append(neck)
+        head = trimesh.creation.box(extents=[0.16, 0.24, 0.05])
+        head.apply_translation([0, 1.98, 0.01])
+        _set_colors(head, [45, 34, 28, 255])
+        parts.append(head)
+        hole = _cylinder_z(radius=0.12, height=0.15, sections=24)
+        hole.apply_translation([0, 0.62, 0.01])
+        _set_colors(hole, [20, 16, 14, 255])
+        parts.append(hole)
+        return trimesh.util.concatenate(parts)
+
+    def _create_trophy(self) -> trimesh.Trimesh:
+        parts = []
+        plinth = trimesh.creation.box(extents=[0.52, 0.26, 0.52])
+        plinth.apply_translation([0, 0.13, 0])
+        _set_colors(plinth, [42, 32, 28, 255])
+        parts.append(plinth)
+        stem = _cylinder_y(radius=0.10, height=0.45, sections=24)
+        stem.apply_translation([0, 0.48, 0])
+        _set_colors(stem, [225, 180, 48, 255])
+        parts.append(stem)
+        cup = _cone_y(radius=0.42, height=0.65, sections=32)
+        cup.apply_transform(trimesh.transformations.rotation_matrix(math.pi, [1, 0, 0]))
+        cup.apply_translation([0, 1.02, 0])
+        _set_colors(cup, [235, 192, 58, 255])
+        parts.append(cup)
+        for sx in [-1, 1]:
+            handle = trimesh.creation.torus(major_radius=0.18, minor_radius=0.032, major_sections=24, minor_sections=12)
+            handle.apply_translation([sx * 0.40, 1.02, 0])
+            _set_colors(handle, [225, 180, 48, 255])
+            parts.append(handle)
+        return trimesh.util.concatenate(parts)
+
+    def _create_telescope(self) -> trimesh.Trimesh:
+        parts = []
+        for ang in [0, 2.094, 4.188]:
+            leg = _cylinder_y(radius=0.03, height=1.15, sections=14)
+            leg.apply_transform(trimesh.transformations.rotation_matrix(0.28, [1, 0, 0]))
+            leg.apply_transform(trimesh.transformations.rotation_matrix(ang, [0, 1, 0]))
+            leg.apply_translation([0, 0.52, 0])
+            _set_colors(leg, [50, 56, 66, 255])
+            parts.append(leg)
+        tube = _cylinder_z(radius=0.14, height=1.35, sections=28)
+        tube.apply_transform(trimesh.transformations.rotation_matrix(-0.48, [1, 0, 0]))
+        tube.apply_translation([0, 1.18, 0])
+        _set_colors(tube, [232, 236, 242, 255])
+        parts.append(tube)
+        lens = _cylinder_z(radius=0.15, height=0.12, sections=28)
+        lens.apply_transform(trimesh.transformations.rotation_matrix(-0.48, [1, 0, 0]))
+        lens.apply_translation([0, 1.48, 0.58])
+        _set_colors(lens, [65, 135, 225, 255])
+        parts.append(lens)
+        return trimesh.util.concatenate(parts)
+
+    def _create_piano(self) -> trimesh.Trimesh:
+        parts = []
+        body = trimesh.creation.box(extents=[1.6, 0.52, 1.15])
+        body.apply_translation([0, 0.86, -0.1])
+        _set_colors(body, [24, 24, 28, 255])
+        parts.append(body)
+        keys = trimesh.creation.box(extents=[1.46, 0.08, 0.34])
+        keys.apply_translation([0, 0.64, 0.54])
+        _set_colors(keys, [242, 242, 246, 255])
+        parts.append(keys)
+        for lx, lz in [(-0.68, 0.35), (0.68, 0.35), (0.0, -0.58)]:
+            leg = _cylinder_y(radius=0.055, height=0.62, sections=16)
+            leg.apply_translation([lx, 0.31, lz])
+            _set_colors(leg, [28, 28, 32, 255])
+            parts.append(leg)
+        return trimesh.util.concatenate(parts)
+
+    def _create_sofa(self) -> trimesh.Trimesh:
+        parts = []
+        seat = trimesh.creation.box(extents=[1.85, 0.32, 0.85])
+        seat.apply_translation([0, 0.28, 0])
+        _set_colors(seat, [76, 92, 118, 255])
+        parts.append(seat)
+        back = trimesh.creation.box(extents=[1.85, 0.62, 0.22])
+        back.apply_translation([0, 0.66, -0.32])
+        _set_colors(back, [68, 84, 108, 255])
+        parts.append(back)
+        for sx in [-0.84, 0.84]:
+            arm = trimesh.creation.box(extents=[0.18, 0.48, 0.85])
+            arm.apply_translation([sx, 0.44, 0])
+            _set_colors(arm, [68, 84, 108, 255])
+            parts.append(arm)
+        for lx, lz in [(-0.82, 0.34), (0.82, 0.34), (-0.82, -0.34), (0.82, -0.34)]:
+            leg = _cylinder_y(radius=0.04, height=0.14, sections=12)
+            leg.apply_translation([lx, 0.07, lz])
+            _set_colors(leg, [110, 72, 42, 255])
+            parts.append(leg)
+        return trimesh.util.concatenate(parts)
+
+    # -------------------------------------------------------------------------
     # MAIN INGESTION DISPATCHER
     # -------------------------------------------------------------------------
-    def generate_mesh(self, prompt: str, detail_level: str = "high") -> trimesh.Trimesh:
+    def generate_mesh(self, prompt: str, detail_level: str = "high", gemini_api_key: str = "") -> trimesh.Trimesh:
         # 1. Vehicles & Aircraft
         if _match_words(prompt, ["car", "vehicle", "automobile", "coupe", "sedan", "truck", "sports car"]):
             mesh = self._create_sports_car(prompt)
@@ -1401,6 +1667,10 @@ class GeometryEngine:
             mesh = self._create_spaceship(prompt)
         elif _match_words(prompt, ["airplane", "plane", "jet", "aircraft", "aeroplane", "fighter jet", "glider"]):
             mesh = self._create_airplane(prompt)
+        elif _match_words(prompt, ["helicopter", "chopper", "rotorcraft"]):
+            mesh = self._create_helicopter()
+        elif _match_words(prompt, ["bicycle", "bike", "cycle", "motorcycle"]):
+            mesh = self._create_bicycle()
         elif _match_words(prompt, ["boat", "ship", "vessel", "yacht", "pirate ship", "sailboat", "canoe", "frigate"]):
             mesh = self._create_boat_ship(prompt)
         elif _match_words(prompt, ["drone", "quadcopter", "uav", "hovercraft", "hover"]):
@@ -1415,6 +1685,14 @@ class GeometryEngine:
             mesh = self._create_turret_cannon(prompt)
         elif _match_words(prompt, ["computer", "console", "terminal", "generator", "battery", "gadget", "device", "server"]):
             mesh = self._create_tech_gadget(prompt)
+        elif _match_words(prompt, ["laptop", "notebook", "macbook"]):
+            mesh = self._create_laptop()
+        elif _match_words(prompt, ["camera", "dslr", "lens"]):
+            mesh = self._create_camera()
+        elif _match_words(prompt, ["headphones", "headset", "earphones"]):
+            mesh = self._create_headphones()
+        elif _match_words(prompt, ["telescope", "observatory"]):
+            mesh = self._create_telescope()
 
         # 3. Weapons & Combat
         elif _match_words(prompt, ["sword", "blade", "broadsword", "katana", "rapier", "saber", "cutlass"]):
@@ -1430,9 +1708,19 @@ class GeometryEngine:
         elif _match_words(prompt, ["staff", "scepter", "wand", "rod"]):
             mesh = self._create_staff(prompt)
 
-        # 4. Containers, Vessels & Tableware
+        # 4. Containers, Furniture, Music & Everyday Objects
         elif _match_words(prompt, ["table", "desk", "coffee table", "dining table", "counter", "workbench"]):
             mesh = self._create_table(prompt)
+        elif _match_words(prompt, ["sofa", "couch", "loveseat", "armchair"]):
+            mesh = self._create_sofa()
+        elif _match_words(prompt, ["lamp", "lantern", "desk lamp", "floor lamp"]):
+            mesh = self._create_lamp()
+        elif _match_words(prompt, ["guitar", "violin", "cello", "banjo", "ukulele"]):
+            mesh = self._create_guitar()
+        elif _match_words(prompt, ["piano", "synthesizer", "keyboard"]):
+            mesh = self._create_piano()
+        elif _match_words(prompt, ["trophy", "award"]):
+            mesh = self._create_trophy()
         elif _match_words(prompt, ["barrel", "keg", "cask", "vat"]):
             mesh = self._create_barrel(prompt)
         elif _match_words(prompt, ["mug", "cup", "coffee mug", "teacup", "tankard", "chalice", "goblet", "stein"]):
@@ -1451,7 +1739,7 @@ class GeometryEngine:
             mesh = self._create_ring_crown(prompt)
 
         # 6. Architecture & Nature
-        elif _match_words(prompt, ["tower", "castle", "fortress", "keep", "watchtower", "bastion"]):
+        elif _match_words(prompt, ["tower", "castle", "fortress", "keep", "watchtower", "bastion", "lighthouse"]):
             mesh = self._create_tower_castle(prompt)
         elif _match_words(prompt, ["tree", "pine", "palm", "mushroom", "fungus", "shroom"]):
             mesh = self._create_tree_mushroom(prompt)
@@ -1460,9 +1748,14 @@ class GeometryEngine:
         elif _match_words(prompt, ["chair", "seat", "stool", "throne", "bench"]):
             mesh = self._create_chair(prompt)
 
-        # 7. Intelligent Semantic Procedural Synthesis (Universal Open-Ended Fallback)
+        # 7. Gemini-Guided Arbitrary 3D Shape Synthesis + Procedural Fallback
         else:
-            mesh = self._create_procedural_artifact(prompt)
+            from app.core.config import settings
+            from app.pipeline.gemini_3d import synthesize_with_gemini
+
+            active_key = (gemini_api_key or settings.GEMINI_API_KEY or "").strip()
+            gemini_mesh = synthesize_with_gemini(prompt, active_key) if active_key else None
+            mesh = gemini_mesh if gemini_mesh is not None else self._create_procedural_artifact(prompt)
 
         # Re-center and normalize to standard 3D studio scale (height ~ 1.8 units)
         mesh.rezero()
