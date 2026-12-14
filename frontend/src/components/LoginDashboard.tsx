@@ -133,8 +133,8 @@ export function LoginDashboard() {
           {/* Right: Frosted iOS Sign-In Card */}
           <section className="ios-login-card stagger-item" style={{ '--stagger': 2 } as React.CSSProperties}>
             <div className="ios-login-card-top">
-              <h2>{isRegister ? 'Create account' : 'Sign in to Studio'}</h2>
-              <p>{isRegister ? 'Register to start generating 3D models.' : 'Enter your credentials to continue.'}</p>
+              <h2>{isRegister ? 'Create your Studio account' : 'Welcome back'}</h2>
+              <p>{isRegister ? 'Sign up to generate, decimate, and export production 3D assets.' : 'Sign in with your email address or studio handle.'}</p>
             </div>
 
             <div className="ios-segmented">
@@ -156,7 +156,7 @@ export function LoginDashboard() {
                 }}
                 className={`ios-segmented-btn ${isRegister ? 'active' : ''}`}
               >
-                Register
+                Create Account
               </button>
             </div>
 
@@ -168,16 +168,16 @@ export function LoginDashboard() {
 
             <form onSubmit={handleAuthSubmit} className="ios-login-form">
               <div className="ios-field">
-                <label htmlFor="login-username">Username</label>
+                <label htmlFor="login-username">{isRegister ? 'Creator Handle' : 'Email Address or Handle'}</label>
                 <div className="ios-input-box">
-                  <User className="w-4 h-4 ios-input-ico" />
+                  {isRegister ? <User className="w-4 h-4 ios-input-ico" /> : <Mail className="w-4 h-4 ios-input-ico" />}
                   <input
                     id="login-username"
                     type="text"
                     value={username}
                     onChange={(e) => setUsername(e.target.value)}
-                    placeholder="Username"
-                    autoComplete="username"
+                    placeholder={isRegister ? 'e.g. maya-studio' : 'sample-user@polygen.studio or sample-user'}
+                    autoComplete={isRegister ? 'username' : 'email'}
                     required
                   />
                 </div>
@@ -185,7 +185,7 @@ export function LoginDashboard() {
 
               {isRegister && (
                 <div className="ios-field">
-                  <label htmlFor="login-email">Email</label>
+                  <label htmlFor="login-email">Work Email Address</label>
                   <div className="ios-input-box">
                     <Mail className="w-4 h-4 ios-input-ico" />
                     <input
@@ -193,7 +193,7 @@ export function LoginDashboard() {
                       type="email"
                       value={email}
                       onChange={(e) => setEmail(e.target.value)}
-                      placeholder="you@example.com"
+                      placeholder="name@studio.com"
                       autoComplete="email"
                       required
                     />
@@ -210,7 +210,7 @@ export function LoginDashboard() {
                     type="password"
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
-                    placeholder="Password"
+                    placeholder="Enter password"
                     autoComplete={isRegister ? 'new-password' : 'current-password'}
                     required
                   />
@@ -222,8 +222,38 @@ export function LoginDashboard() {
                 disabled={isLoading}
                 className="ios-login-submit glossy-btn"
               >
-                {isLoading ? 'Signing in...' : (isRegister ? 'Create Account' : 'Sign In')}
+                {isLoading ? 'Signing in...' : (isRegister ? 'Create Free Account' : 'Sign In')}
               </button>
+
+              {!isRegister && (
+                <div className="ios-demo-divider">
+                  <button
+                    type="button"
+                    disabled={isLoading}
+                    onClick={async () => {
+                      const demoHandle = 'sample-user';
+                      const demoPass = 'SampleUser#2026';
+                      setUsername(demoHandle);
+                      setPassword(demoPass);
+                      setIsLoading(true);
+                      try {
+                        await login(demoHandle, demoPass);
+                      } catch {
+                        // handled in AuthContext
+                      } finally {
+                        setIsLoading(false);
+                      }
+                    }}
+                    className="ios-demo-account-btn"
+                  >
+                    <span>Try Sample Account (Full Access)</span>
+                    <span className="mono opacity-75">sample-user</span>
+                  </button>
+                  <p className="text-center text-xs opacity-65" style={{ marginTop: 8, marginBottom: 0 }}>
+                    Sample sign-in: <span className="mono">sample-user@polygen.studio</span> · <span className="mono">SampleUser#2026</span>
+                  </p>
+                </div>
+              )}
             </form>
           </section>
         </div>

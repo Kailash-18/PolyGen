@@ -6,6 +6,7 @@ interface TexturePreviewModalProps {
     albedo?: string;
     normal?: string;
     roughness?: string;
+    metalness?: string;
   };
   apiBase: string;
   onClose: () => void;
@@ -18,9 +19,10 @@ export function TexturePreviewModal({
   onClose
 }: TexturePreviewModalProps) {
   const mapItems = [
-    { name: 'Albedo / Diffuse Map', key: 'albedo', desc: 'Base surface color & detail' },
-    { name: 'Normal Map (Tangent Space)', key: 'normal', desc: 'Surface relief & micro-normals' },
-    { name: 'Roughness Map', key: 'roughness', desc: 'Specular reflections & glossiness' }
+    { name: 'Albedo / Diffuse Map', key: 'albedo', desc: 'Base surface color & baked detail' },
+    { name: 'Normal Map (Tangent)', key: 'normal', desc: 'Surface relief & micro-normals' },
+    { name: 'Roughness Map', key: 'roughness', desc: 'Micro-surface specular response' },
+    { name: 'Metalness Map', key: 'metalness', desc: 'Metallic conductivity mask' }
   ];
 
   return (
@@ -28,19 +30,19 @@ export function TexturePreviewModal({
       <div className="texture-modal-card" onClick={(e) => e.stopPropagation()}>
         <div className="texture-modal-header">
           <div className="flex items-center gap-2">
-            <Layers className="w-5 h-5 text-purple-400" />
-            <h3 className="text-lg font-semibold text-slate-100">
+            <Layers className="w-5 h-5 text-[#8fa2ff]" />
+            <h3 className="text-lg font-semibold">
               PBR Texture Atlas Inspector
             </h3>
-            <span className="model-badge">Asset ID: {modelId}</span>
+            <span className="model-badge mono">#{modelId}</span>
           </div>
           <button className="modal-close-btn" onClick={onClose} aria-label="Close">
             <X className="w-5 h-5" />
           </button>
         </div>
 
-        <p className="text-xs text-slate-400 mb-4">
-          Generated via Stable Diffusion & ControlNet multi-pass UV projection. 1024x1024 seamless maps.
+        <p className="text-xs opacity-65 mb-4">
+          1024x1024 UV-parameterized PBR material maps embedded directly into the exported .GLB and .GLTF asset.
         </p>
 
         <div className="texture-grid">
@@ -59,8 +61,8 @@ export function TexturePreviewModal({
                     />
                   ) : (
                     <div className="texture-placeholder">
-                      <ImageIcon className="w-8 h-8 text-slate-500 mb-2" />
-                      <span className="text-xs text-slate-400">Map generating...</span>
+                      <ImageIcon className="w-8 h-8 opacity-40 mb-2" />
+                      <span className="text-xs opacity-60">Not available</span>
                     </div>
                   )}
                 </div>

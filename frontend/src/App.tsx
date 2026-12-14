@@ -13,21 +13,35 @@ import { AuditView } from './components/AuditView';
 import { ExploreView } from './components/ExploreView';
 import { LoginDashboard } from './components/LoginDashboard';
 import { TexturePreviewModal } from './components/TexturePreviewModal';
-import { BomDrawer } from './components/BomDrawer';
+import { EnginePipelineModal } from './components/EnginePipelineModal';
 import { ViewportCustomizer } from './components/ViewportCustomizer';
 import { SampleModal, type SampleItem } from './components/SampleModal';
 import { InteractiveBackground } from './components/InteractiveBackground';
+import { ErrorBoundary } from './components/ErrorBoundary';
+import { API_BASE, WS_BASE } from './utils/api';
 import type { ModelMetadata, ProgressUpdate, ActiveTab, RenderMode, CameraPreset, ViewportSettings } from './types';
 
-const API_BASE = typeof window !== 'undefined'
-  ? `${window.location.protocol}//${window.location.hostname}:8000`
-  : 'http://localhost:8000';
-const WS_BASE = typeof window !== 'undefined'
-  ? `${window.location.protocol === 'https:' ? 'wss:' : 'ws:'}//${window.location.hostname}:8000`
-  : 'ws://localhost:8000';
+const TAB_ROUTES: Record<ActiveTab, string> = {
+  studio: '/studio',
+  explore: '/samples',
+  library: '/library',
+  audit: '/telemetry'
+};
+
+function getInitialTabFromPath(): ActiveTab {
+  try {
+    const p = window.location.pathname.toLowerCase();
+    if (p.includes('sample') || p.includes('explore')) return 'explore';
+    if (p.includes('library')) return 'library';
+    if (p.includes('telemetry') || p.includes('audit')) return 'audit';
+  } catch {
+    // ignore URL errors
+  }
+  return 'studio';
+}
 
 function AuthenticatedStudio() {
-  const [activeTab, setActiveTab] = useState<ActiveTab>('studio');
+  const [activeTab, setActiveTab] = useState<ActiveTab>(getInitialTabFromPath);
   const [prompt, setPrompt] = useState('A rusted medieval broadsword with a glowing blue sapphire in the hilt');
   const [negativePrompt, setNegativePrompt] = useState('blurry, distorted, holes, non-manifold, low quality');
   const [targetFaces, setTargetFaces] = useState(10000);
@@ -42,25 +56,62 @@ function AuthenticatedStudio() {
   const [renderMode, setRenderMode] = useState<RenderMode>('pbr');
   const [autoRotate, setAutoRotate] = useState(false);
   const [lightIntensity, setLightIntensity] = useState(0.75);
-  const [explodeProgress, setExplodeProgress] = useState(0);
+  const [geminiApiKey, setGeminiApiKey] = useState(() => {
+    try {
+      return localStorage.getItem('polygen_gemini_key') || '';
+    } catch {
+      return '';
+    }
+  });
+
+  useEffect(() => {
+    try {
+      const targetPath = TAB_ROUTES[activeTab] || '/studio';
+      if (window.location.pathname !== targetPath) {
+        window.history.replaceState(null, '', targetPath);
+      }
+    } catch {
+      // ignore history API restriction
+    }
+  }, [activeTab]);
+
+  useEffect(() => {
+    try {
+      if (geminiApiKey.trim()) {
+        localStorage.setItem('polygen_gemini_key', geminiApiKey.trim());
+      } else {
+        localStorage.removeItem('polygen_gemini_key');
+      }
+    } catch {
+      // ignore storage failure
+    }
+  }, [geminiApiKey]);
 
   // Custom Studio Features
   const [viewportSettings, setViewportSettings] = useState<ViewportSettings>({
     showGrid: false,
     showShadows: true,
+    showBounds: false,
+    showCollider: false,
+    turntableSpeed: 1,
     clayColor: '#cbd5e1',
-    wireframeColor: '#38bdf8',
+    wireframeColor: '#8fa2ff',
     roughnessMultiplier: 1.0,
-    metalnessMultiplier: 1.0
+    metalnessMultiplier: 1.0,
+    hdriPreset: 'studio',
+    envIntensity: 0.85
   });
   const [cameraPreset, setCameraPreset] = useState<CameraPreset>('default');
   const [resetTrigger, setResetTrigger] = useState(0);
   const [isCustomizerOpen, setIsCustomizerOpen] = useState(false);
 
-  // Modals / Drawers
+  // Modals & Engine Overlays
   const [textureModalModel, setTextureModalModel] = useState<ModelMetadata | null>(null);
-  const [bomModalModelId, setBomModalModelId] = useState<string | null>(null);
   const [isSampleModalOpen, setIsSampleModalOpen] = useState(false);
+  const [isEngineModalOpen, setIsEngineModalOpen] = useState(false);
+  const [activeLod, setActiveLod] = useState<string>('LOD0');
+  const [activeLodUrl, setActiveLodUrl] = useState<string | null>(null);
+  const [colliderUrl, setColliderUrl] = useState<string | null>(null);
 
   const handleCaptureSnapshot = () => {
     const canvas = document.querySelector('.scene-container canvas') as HTMLCanvasElement;
@@ -106,9 +157,9 @@ function AuthenticatedStudio() {
     customStyle?: string,
     customFaces?: number
   ) => {
-    const activeText = (customPrompt !== undefined ? customPrompt : prompt).trim();
-    const activeStyle = customStyle !== undefined ? customStyle : stylePreset;
-    const activeFaces = customFaces !== undefined ? customFaces : targetFaces;
+    const activeText = (typeof customPrompt === 'string' ? customPrompt : prompt).trim();
+    const activeStyle = typeof customStyle === 'string' ? customStyle : stylePreset;
+    const activeFaces = typeof customFaces === 'number' ? customFaces : targetFaces;
     if (!activeText || isLoading) return;
 
     setIsLoading(true);
@@ -120,6 +171,7 @@ function AuthenticatedStudio() {
       message: 'Connecting to PolyGen Multi-Stage AI Pipeline...'
     });
 
+    let finished = false;
     try {
       const ws = new WebSocket(`${WS_BASE}/ws/generate`);
 
@@ -127,13 +179,15 @@ function AuthenticatedStudio() {
         ws.send(JSON.stringify({
           prompt: `${activeText} (${activeStyle})${negativePrompt.trim() ? ` [Negative: ${negativePrompt.trim()}]` : ''}`,
           target_faces: activeFaces,
-          detail_level: 'high'
+          detail_level: 'high',
+          gemini_api_key: geminiApiKey.trim()
         }));
       };
 
       ws.onmessage = (event) => {
         const data = JSON.parse(event.data);
         if (data.error) {
+          finished = true;
           alert(`Generation error: ${data.error}`);
           setIsLoading(false);
           ws.close();
@@ -143,6 +197,7 @@ function AuthenticatedStudio() {
         setProgressData(data);
 
         if (data.progress === 100 && data.result) {
+          finished = true;
           setActiveModel(data.result);
           setModelsList((prev) => [data.result, ...prev]);
           setIsLoading(false);
@@ -153,32 +208,47 @@ function AuthenticatedStudio() {
         }
       };
 
-      ws.onerror = (err) => {
-        console.error('WebSocket connection error, falling back to HTTP:', err);
-        fallbackHttpGenerate();
+      ws.onerror = () => {
+        if (!finished) {
+          finished = true;
+          fallbackHttpGenerate(activeText, activeStyle, activeFaces);
+        }
+      };
+
+      ws.onclose = () => {
+        if (!finished) {
+          finished = true;
+          setIsLoading(false);
+          setProgressData(null);
+        }
       };
     } catch {
-      fallbackHttpGenerate();
+      fallbackHttpGenerate(activeText, activeStyle, activeFaces);
     }
   };
 
-  const fallbackHttpGenerate = async () => {
+  const fallbackHttpGenerate = async (
+    activeText: string,
+    activeStyle: string,
+    activeFaces: number
+  ) => {
     try {
       setProgressData({
         step: 2,
-        total_steps: 5,
+        total_steps: 4,
         stage: 'Generating',
-        progress: 40,
-        message: 'Synthesizing 3D geometry & PBR texture maps...'
+        progress: 45,
+        message: 'Synthesizing 3D geometry & 1024px PBR texture maps...'
       });
 
       const res = await fetch(`${API_BASE}/api/generate`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          prompt: `${prompt.trim()} (${stylePreset})${negativePrompt.trim() ? ` [Negative: ${negativePrompt.trim()}]` : ''}`,
-          target_faces: targetFaces,
-          detail_level: 'high'
+          prompt: `${activeText} (${activeStyle})${negativePrompt.trim() ? ` [Negative: ${negativePrompt.trim()}]` : ''}`,
+          target_faces: activeFaces,
+          detail_level: 'high',
+          gemini_api_key: geminiApiKey.trim()
         })
       });
 
@@ -218,8 +288,50 @@ function AuthenticatedStudio() {
     }
   };
 
-  const currentGlbUrl = activeModel ? `${API_BASE}${activeModel.urls.glb}` : null;
-  const hasTextures = !!(activeModel?.textures && Object.keys(activeModel.textures).length > 0);
+  useEffect(() => {
+    setActiveLod('LOD0');
+    setActiveLodUrl(null);
+    setColliderUrl(activeModel?.collider_glb_url || null);
+    setViewportSettings((prev) => ({ ...prev, showCollider: false }));
+  }, [activeModel?.model_id, activeModel?.collider_glb_url]);
+
+  const handleModelUpdated = (updated: Partial<ModelMetadata>) => {
+    setActiveModel((prev) => {
+      if (!prev) return prev;
+      const merged = { ...prev, ...updated };
+      setModelsList((list) => list.map((item) => (item.model_id === prev.model_id ? merged : item)));
+      return merged;
+    });
+  };
+
+  const handleToggleCollider = async () => {
+    if (!activeModel) return;
+    if (viewportSettings.showCollider) {
+      setViewportSettings((prev) => ({ ...prev, showCollider: false }));
+      return;
+    }
+    if (colliderUrl) {
+      setViewportSettings((prev) => ({ ...prev, showCollider: true }));
+      return;
+    }
+    try {
+      const res = await fetch(`${API_BASE}/api/collision/generate/${activeModel.model_id}`, {
+        method: 'POST'
+      });
+      if (!res.ok) return;
+      const data = await res.json();
+      if (data.collider_glb_url) {
+        setColliderUrl(data.collider_glb_url);
+        handleModelUpdated({ collider_glb_url: data.collider_glb_url });
+        setViewportSettings((prev) => ({ ...prev, showCollider: true }));
+      }
+    } catch (err) {
+      console.warn('Could not compute collider overlay:', err);
+    }
+  };
+
+  const currentGlbUrl = activeModel ? `${API_BASE}${activeLodUrl || activeModel.urls.glb}` : null;
+  const currentColliderUrl = colliderUrl ? `${API_BASE}${colliderUrl}` : null;
 
   return (
     <div className="sentinel-shell">
@@ -242,6 +354,19 @@ function AuthenticatedStudio() {
                 {activeModel && (
                   <>
                     <span className="badge badge--ok">#{activeModel.model_id.replace(/^week\d+_?/i, '')}</span>
+                    {activeLod !== 'LOD0' && activeModel.lods?.[activeLod] && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setActiveLod('LOD0');
+                          setActiveLodUrl(null);
+                        }}
+                        className="badge"
+                        title="Viewing decimated LOD; click to restore LOD0"
+                      >
+                        {activeLod} ({activeModel.lods[activeLod].face_count.toLocaleString()} tris) ×
+                      </button>
+                    )}
                     {activeModel.urls?.glb && (
                       <a
                         href={`${API_BASE}${activeModel.urls.glb}`}
@@ -249,6 +374,15 @@ function AuthenticatedStudio() {
                         className="btn btn--sm"
                       >
                         Export GLB
+                      </a>
+                    )}
+                    {activeModel.urls?.gltf && (
+                      <a
+                        href={`${API_BASE}${activeModel.urls.gltf}`}
+                        download={`polygen_${activeModel.model_id}.gltf`}
+                        className="btn btn--sm"
+                      >
+                        Export GLTF
                       </a>
                     )}
                     {activeModel.urls?.obj && (
@@ -271,33 +405,46 @@ function AuthenticatedStudio() {
                 setRenderMode={setRenderMode}
                 autoRotate={autoRotate}
                 setAutoRotate={setAutoRotate}
+                turntableSpeed={viewportSettings.turntableSpeed ?? 1}
+                setTurntableSpeed={(s) => setViewportSettings((prev) => ({ ...prev, turntableSpeed: s }))}
                 lightIntensity={lightIntensity}
                 setLightIntensity={setLightIntensity}
-                hasTextures={hasTextures}
-                onOpenTextures={() => setTextureModalModel(activeModel)}
-                explodeProgress={explodeProgress}
-                setExplodeProgress={setExplodeProgress}
-                onOpenBom={() => {
-                  if (activeModel) setBomModalModelId(activeModel.model_id);
-                }}
+                showGrid={viewportSettings.showGrid}
+                onToggleGrid={() => setViewportSettings((prev) => ({ ...prev, showGrid: !prev.showGrid }))}
+                showBounds={!!viewportSettings.showBounds}
+                onToggleBounds={() => setViewportSettings((prev) => ({ ...prev, showBounds: !prev.showBounds }))}
+                showCollider={!!viewportSettings.showCollider}
+                onToggleCollider={handleToggleCollider}
                 onToggleCustomizer={() => setIsCustomizerOpen((prev) => !prev)}
                 isCustomizerOpen={isCustomizerOpen}
                 onCaptureSnapshot={handleCaptureSnapshot}
+                onResetCamera={() => {
+                  setCameraPreset('default');
+                  setResetTrigger((prev) => prev + 1);
+                }}
+                onOpenEngine={() => setIsEngineModalOpen(true)}
+                hasModel={!!activeModel}
                 cameraPreset={cameraPreset}
                 setCameraPreset={setCameraPreset}
+                hdriPreset={viewportSettings.hdriPreset || 'studio'}
+                setHdriPreset={(h) => setViewportSettings((prev) => ({ ...prev, hdriPreset: h }))}
+                envIntensity={viewportSettings.envIntensity ?? 0.85}
+                setEnvIntensity={(v) => setViewportSettings((prev) => ({ ...prev, envIntensity: v }))}
               />
 
               <div className="studio-canvas-frame">
-                <Scene3D
-                  modelUrl={currentGlbUrl}
-                  renderMode={renderMode}
-                  autoRotate={autoRotate}
-                  lightIntensity={lightIntensity}
-                  explodeProgress={explodeProgress}
-                  settings={viewportSettings}
-                  cameraPreset={cameraPreset}
-                  resetTrigger={resetTrigger}
-                />
+                <ErrorBoundary fallbackTitle="3D viewport encountered a rendering error.">
+                  <Scene3D
+                    modelUrl={currentGlbUrl}
+                    colliderUrl={currentColliderUrl}
+                    renderMode={renderMode}
+                    autoRotate={autoRotate}
+                    lightIntensity={lightIntensity}
+                    settings={viewportSettings}
+                    cameraPreset={cameraPreset}
+                    resetTrigger={resetTrigger}
+                  />
+                </ErrorBoundary>
 
                 {!activeModel && !isLoading && (
                   <div className="studio-empty-overlay">
@@ -315,12 +462,6 @@ function AuthenticatedStudio() {
                   onClose={() => setIsCustomizerOpen(false)}
                   settings={viewportSettings}
                   setSettings={setViewportSettings}
-                  cameraPreset={cameraPreset}
-                  setCameraPreset={setCameraPreset}
-                  onResetCamera={() => {
-                    setCameraPreset('default');
-                    setResetTrigger((prev) => prev + 1);
-                  }}
                 />
 
                 <ProgressBar progressData={progressData} />
@@ -338,6 +479,8 @@ function AuthenticatedStudio() {
                 onOpenSamples={() => setIsSampleModalOpen(true)}
                 negativePrompt={negativePrompt}
                 setNegativePrompt={setNegativePrompt}
+                geminiApiKey={geminiApiKey}
+                setGeminiApiKey={setGeminiApiKey}
               />
             </div>
 
@@ -402,11 +545,23 @@ function AuthenticatedStudio() {
         />
       )}
 
-      {bomModalModelId && (
-        <BomDrawer
-          modelId={bomModalModelId}
+      {isEngineModalOpen && activeModel && (
+        <EnginePipelineModal
+          model={activeModel}
           apiBase={API_BASE}
-          onClose={() => setBomModalModelId(null)}
+          activeLod={activeLod}
+          showCollider={!!viewportSettings.showCollider}
+          onSelectLod={(lodLevel, lodUrl) => {
+            setActiveLod(lodLevel);
+            setActiveLodUrl(lodUrl);
+          }}
+          onColliderReady={(url, showNow = true) => {
+            setColliderUrl(url);
+            handleModelUpdated({ collider_glb_url: url });
+            setViewportSettings((prev) => ({ ...prev, showCollider: showNow }));
+          }}
+          onModelUpdated={handleModelUpdated}
+          onClose={() => setIsEngineModalOpen(false)}
         />
       )}
     </div>
@@ -415,6 +570,18 @@ function AuthenticatedStudio() {
 
 function RootApp() {
   const { isLoggedIn, user } = useAuth();
+
+  useEffect(() => {
+    if (!isLoggedIn || !user) {
+      try {
+        if (window.location.pathname !== '/login') {
+          window.history.replaceState(null, '', '/login');
+        }
+      } catch {
+        // ignore history API restriction
+      }
+    }
+  }, [isLoggedIn, user]);
 
   if (!isLoggedIn || !user) {
     return <LoginDashboard />;

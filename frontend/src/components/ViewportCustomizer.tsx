@@ -1,14 +1,11 @@
-import { Sliders, Eye, Sun, RotateCcw, X } from 'lucide-react';
-import type { CameraPreset, ViewportSettings } from '../types';
+import { Sliders, Eye, Sun, X } from 'lucide-react';
+import type { ViewportSettings } from '../types';
 
 interface ViewportCustomizerProps {
   isOpen: boolean;
   onClose: () => void;
   settings: ViewportSettings;
   setSettings: React.Dispatch<React.SetStateAction<ViewportSettings>>;
-  cameraPreset: CameraPreset;
-  setCameraPreset: (preset: CameraPreset) => void;
-  onResetCamera: () => void;
 }
 
 const CLAY_COLORS = [
@@ -19,8 +16,8 @@ const CLAY_COLORS = [
 ];
 
 const WIREFRAME_COLORS = [
+  { label: 'Indigo', color: '#8fa2ff' },
   { label: 'Cyan', color: '#38bdf8' },
-  { label: 'Violet', color: '#a855f7' },
   { label: 'Amber', color: '#f59e0b' },
   { label: 'Chalk', color: '#ffffff' }
 ];
@@ -29,10 +26,7 @@ export function ViewportCustomizer({
   isOpen,
   onClose,
   settings,
-  setSettings,
-  cameraPreset,
-  setCameraPreset,
-  onResetCamera
+  setSettings
 }: ViewportCustomizerProps) {
   if (!isOpen) return null;
 
@@ -40,57 +34,22 @@ export function ViewportCustomizer({
     <div className="customizer-panel">
       <div className="customizer-header">
         <div className="flex items-center gap-2">
-          <Sliders className="w-4 h-4 text-purple-400" />
-          <span className="customizer-title">Viewport & Material Studio</span>
+          <Sliders className="w-4 h-4 text-[#8fa2ff]" />
+          <span className="customizer-title">Materials & Shading</span>
         </div>
         <button
           onClick={onClose}
           type="button"
           className="customizer-close-btn"
-          title="Close Customizer"
+          title="Close Materials"
         >
           <X className="w-3.5 h-3.5" />
         </button>
       </div>
 
       <div className="customizer-content">
-        {/* Camera Angles / Presets */}
         <div className="customizer-section">
-          <label className="section-label">Camera Perspective</label>
-          <div className="camera-preset-grid">
-            {(
-              [
-                { id: 'default', label: 'Perspective' },
-                { id: 'front', label: 'Front (1)' },
-                { id: 'side', label: 'Side (3)' },
-                { id: 'top', label: 'Top (7)' },
-                { id: 'isometric', label: 'Iso' }
-              ] as const
-            ).map((p) => (
-              <button
-                key={p.id}
-                type="button"
-                onClick={() => setCameraPreset(p.id)}
-                className={`preset-btn ${cameraPreset === p.id ? 'active' : ''}`}
-              >
-                {p.label}
-              </button>
-            ))}
-            <button
-              type="button"
-              onClick={onResetCamera}
-              className="preset-btn reset-btn"
-              title="Reset View"
-            >
-              <RotateCcw className="w-3 h-3" />
-              <span>Reset</span>
-            </button>
-          </div>
-        </div>
-
-        {/* Viewport Toggles (Grid & Shadows) */}
-        <div className="customizer-section">
-          <label className="section-label">Environment Display</label>
+          <label className="section-label">Stage Toggles</label>
           <div className="toggle-row">
             <button
               type="button"
@@ -100,7 +59,7 @@ export function ViewportCustomizer({
               className={`toggle-chip ${settings.showGrid ? 'active' : ''}`}
             >
               <Eye className="w-3.5 h-3.5" />
-              <span>Ground Grid: {settings.showGrid ? 'ON' : 'OFF'}</span>
+              <span>Grid: {settings.showGrid ? 'ON' : 'OFF'}</span>
             </button>
 
             <button
@@ -116,7 +75,6 @@ export function ViewportCustomizer({
           </div>
         </div>
 
-        {/* Clay Shaded Surface Tint */}
         <div className="customizer-section">
           <label className="section-label">Clay Shading Tone</label>
           <div className="color-swatch-row">
@@ -140,9 +98,8 @@ export function ViewportCustomizer({
           </div>
         </div>
 
-        {/* Wireframe Color */}
         <div className="customizer-section">
-          <label className="section-label">Wireframe Mesh Color</label>
+          <label className="section-label">Wireframe Overlay Color</label>
           <div className="color-swatch-row">
             {WIREFRAME_COLORS.map((c) => (
               <button
@@ -164,7 +121,6 @@ export function ViewportCustomizer({
           </div>
         </div>
 
-        {/* Live Material Tuning */}
         <div className="customizer-section">
           <div className="slider-header">
             <span className="section-label">Surface Roughness</span>
@@ -174,8 +130,8 @@ export function ViewportCustomizer({
           </div>
           <input
             type="range"
-            min={0}
-            max={100}
+            min={10}
+            max={150}
             step={5}
             value={Math.round(settings.roughnessMultiplier * 100)}
             onChange={(e) =>
@@ -198,7 +154,7 @@ export function ViewportCustomizer({
           <input
             type="range"
             min={0}
-            max={100}
+            max={150}
             step={5}
             value={Math.round(settings.metalnessMultiplier * 100)}
             onChange={(e) =>

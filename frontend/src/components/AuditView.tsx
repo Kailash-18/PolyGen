@@ -31,25 +31,31 @@ export function AuditView({ models, gpuInfo }: AuditViewProps) {
     {
       title: 'Geometry Reconstruction',
       status: 'READY',
-      description: 'Synthesizes watertight manifold 3D meshes from natural language prompts.',
+      description: 'Synthesizes watertight manifold 3D meshes and Gemini-guided multi-part assemblies from text prompts.',
       icon: Box
     },
     {
-      title: 'UV Unwrapping & PBR Baking',
+      title: '1024px PBR Baking & KHR Extensions',
       status: 'READY',
-      description: 'Generates conformal UV atlases with 1024px Albedo, Normal, and Roughness maps.',
+      description: 'Bakes Albedo, Tangent Normal, Roughness, and Metalness maps plus KHR_materials_clearcoat / IOR metadata.',
       icon: Layers
     },
     {
-      title: 'QEM Mesh Optimization',
+      title: 'QEM Decimation & Multi-LOD Chain',
       status: 'READY',
-      description: 'Quadric Error Metrics decimation preserves sharp silhouettes at target triangle budgets.',
+      description: 'Simplifies high-density geometry with Quadric Error Metrics across textured LOD0–LOD3 with Hausdorff bounds.',
       icon: Zap
     },
     {
-      title: 'Binary GLB / OBJ Exporter',
+      title: 'Topology Audit & Physics Colliders',
       status: 'READY',
-      description: 'Packages geometry and embedded PBR materials into production-ready .GLB and .OBJ files.',
+      description: 'Evaluates Euler characteristic χ, manifold edges, UCX convex hulls, OBB, Inertia Tensor, and Draco ACMR.',
+      icon: CheckCircle2
+    },
+    {
+      title: 'Multi-Target Engine & AR Export',
+      status: 'READY',
+      description: 'Packages GLB, self-contained GLTF, OBJ, Apple AR QuickLook USDZ, Unreal Engine 5 ZIP, and Unity URP Prefabs.',
       icon: FileCode
     }
   ];
@@ -116,7 +122,7 @@ export function AuditView({ models, gpuInfo }: AuditViewProps) {
       <div className="board-panel stagger-item" style={{ '--stagger': 4 } as React.CSSProperties}>
         <div className="board-panel-head">
           <h3>Pipeline Stages</h3>
-          <span className="mono small muted">4 active modules</span>
+          <span className="mono small muted">{stages.length} active modules</span>
         </div>
 
         <div className="board-stage-list">

@@ -51,6 +51,8 @@ outputs/
 .env
 .env.local
 .env.*.local
+backend/users.json
+users.json
 
 # OS / Editor
 .vscode/

@@ -4,13 +4,37 @@ import { ArrowRight } from 'lucide-react';
 export interface PromptShowcaseItem {
   id: string;
   title: string;
-  category: 'Vehicles' | 'Weapons' | 'Architecture' | 'Furniture' | 'Robotics';
+  category: 'Vehicles' | 'Products' | 'Weapons' | 'Architecture' | 'Furniture' | 'Robotics';
   prompt: string;
   style: string;
   targetFaces: number;
 }
 
 export const SHOWCASE_PROMPTS: PromptShowcaseItem[] = [
+  {
+    id: 'vintage-camera',
+    title: 'Vintage SLR Rangefinder',
+    category: 'Products',
+    prompt: 'A vintage DSLR rangefinder camera with brushed metal body, multi-element glass lens, and leather grip',
+    style: 'Realistic PBR',
+    targetFaces: 10000
+  },
+  {
+    id: 'acoustic-guitar',
+    title: 'Acoustic Rosewood Guitar',
+    category: 'Products',
+    prompt: 'A handcrafted acoustic guitar with spruce top, rosewood fretboard, sound hole, and tuning pegs',
+    style: 'Realistic PBR',
+    targetFaces: 10000
+  },
+  {
+    id: 'classic-watch',
+    title: 'Chronograph Wristwatch',
+    category: 'Products',
+    prompt: 'A luxury mechanical chronograph wristwatch with brushed steel bezel, crown, and sapphire dial',
+    style: 'Realistic PBR',
+    targetFaces: 10000
+  },
   {
     id: 'sports-car',
     title: 'Aerodynamic Sports Coupe',
@@ -92,7 +116,7 @@ interface ExploreViewProps {
 export function ExploreView({ onSelectPrompt }: ExploreViewProps) {
   const [selectedCategory, setSelectedCategory] = useState<string>('All');
 
-  const categories = ['All', 'Vehicles', 'Weapons', 'Robotics', 'Furniture', 'Architecture'];
+  const categories = ['All', 'Products', 'Vehicles', 'Weapons', 'Robotics', 'Furniture', 'Architecture'];
 
   const filtered = selectedCategory === 'All'
     ? SHOWCASE_PROMPTS

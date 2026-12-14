@@ -1,10 +1,7 @@
 import { createContext, useContext, useState, useEffect } from 'react';
 import type { ReactNode } from 'react';
 import type { UserProfile } from '../types';
-
-const API_BASE = typeof window !== 'undefined'
-  ? `${window.location.protocol}//${window.location.hostname}:8000`
-  : 'http://127.0.0.1:8000';
+import { API_BASE } from '../utils/api';
 
 interface AuthContextType {
   user: UserProfile | null;
@@ -58,21 +55,25 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       });
 
       if (!res.ok) {
-        throw new Error('Wrong credentials');
+        const errData = await res.json().catch(() => ({}));
+        throw new Error(errData.detail || 'Wrong credentials');
       }
 
       const data = await res.json();
       const profile: UserProfile = {
-        name: data.user.display_name || (data.user.username === 'admin' ? 'Sri Kailash' : data.user.username),
-        email: data.user.email || (data.user.username === 'admin' ? 'sri.anjaneya.kailash@gmail.com' : `${username}@polygen.ai`),
-        role: data.user.role || 'Studio Lead',
-        plan: 'Enterprise Pro',
+        name: data.user.display_name || data.user.username,
+        email: data.user.email || (username.includes('@') ? username : `${username}@polygen.studio`),
+        role: data.user.role || '3D Creator',
+        plan: 'Full Studio Access',
         avatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=256&q=80'
       };
 
       setUser(profile);
     } catch (err: any) {
-      setAuthError('Wrong credentials');
+      const msg = err?.message === 'Failed to fetch'
+        ? 'Cannot reach backend server on port 8000'
+        : (err?.message || 'Wrong credentials');
+      setAuthError(msg);
       throw err;
     }
   };

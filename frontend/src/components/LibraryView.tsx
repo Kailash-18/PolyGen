@@ -143,6 +143,17 @@ export function LibraryView({
                       <Download className="w-3.5 h-3.5" />
                       <span>GLB</span>
                     </a>
+
+                    {item.urls.gltf && (
+                      <a
+                        href={`${apiBase}${item.urls.gltf}`}
+                        download={`polygen_${cleanId}.gltf`}
+                        className="board-ghost-btn"
+                        title="Download .GLTF"
+                      >
+                        <span>GLTF</span>
+                      </a>
+                    )}
                   </div>
 
                   <button

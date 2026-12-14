@@ -4,7 +4,7 @@ import { X, ArrowUpRight, Sparkles } from 'lucide-react';
 export interface SampleItem {
   id: string;
   name: string;
-  category: 'Weapons' | 'Armor' | 'Archaeology' | 'Industrial' | 'Sci-Fi';
+  category: 'Products' | 'Weapons' | 'Armor' | 'Archaeology' | 'Industrial' | 'Sci-Fi';
   prompt: string;
   style: string;
   faces: number;
@@ -17,6 +17,32 @@ export interface SampleItem {
 
 export const SAMPLE_CATALOG: SampleItem[] = [
   {
+    id: 'sample_guitar',
+    name: 'Acoustic Rosewood Guitar',
+    category: 'Products',
+    prompt: 'A handcrafted acoustic guitar with spruce top, rosewood fretboard, and tuning pegs',
+    style: 'Realistic PBR',
+    faces: 10000,
+    vertices: 4975,
+    decimation: '58.4%',
+    maps: ['Albedo', 'Normal', 'Roughness', 'Metalness'],
+    gradient: 'from-amber-600/20 to-orange-500/20',
+    icon: '🎸'
+  },
+  {
+    id: 'sample_camera',
+    name: 'Vintage SLR Rangefinder',
+    category: 'Products',
+    prompt: 'A vintage DSLR camera with brushed alloy top plate, glass prime lens, and textured body',
+    style: 'Realistic PBR',
+    faces: 10000,
+    vertices: 5012,
+    decimation: '58.0%',
+    maps: ['Albedo', 'Normal', 'Roughness', 'Metalness'],
+    gradient: 'from-slate-500/20 to-indigo-500/20',
+    icon: '📷'
+  },
+  {
     id: 'sample_broadsword',
     name: 'Rusted Medieval Broadsword',
     category: 'Weapons',
@@ -25,7 +51,7 @@ export const SAMPLE_CATALOG: SampleItem[] = [
     faces: 7296,
     vertices: 3652,
     decimation: '85.4%',
-    maps: ['Albedo', 'Normal', 'Roughness'],
+    maps: ['Albedo', 'Normal', 'Roughness', 'Metalness'],
     gradient: 'from-amber-500/20 to-purple-500/20',
     icon: '⚔️'
   },
@@ -108,7 +134,7 @@ export function SampleModal({ isOpen, onClose, onSelectSample }: SampleModalProp
 
   if (!isOpen) return null;
 
-  const categories = ['All', 'Weapons', 'Armor', 'Archaeology', 'Industrial', 'Sci-Fi'];
+  const categories = ['All', 'Products', 'Weapons', 'Armor', 'Archaeology', 'Industrial', 'Sci-Fi'];
 
   const filtered = selectedCategory === 'All'
     ? SAMPLE_CATALOG
@@ -121,12 +147,12 @@ export function SampleModal({ isOpen, onClose, onSelectSample }: SampleModalProp
         <div className="sample-modal-header">
           <div className="flex items-center gap-2">
             <div className="sample-header-icon">
-              <Sparkles className="w-4 h-4 text-purple-400" />
+              <Sparkles className="w-4 h-4 text-[#8fa2ff]" />
             </div>
             <div>
-              <h2 className="sample-modal-title">3D Asset Sample Library</h2>
+              <h2 className="sample-modal-title">Sample 3D Catalog</h2>
               <p className="sample-modal-sub">
-                Select a verified production asset to test geometry, PBR maps, and QEM decimation
+                Select a verified asset to generate 1024px PBR textures, QEM decimation, and GLB/GLTF export
               </p>
             </div>
           </div>
@@ -158,7 +184,6 @@ export function SampleModal({ isOpen, onClose, onSelectSample }: SampleModalProp
               onClick={() => setActiveId(item.id)}
             >
               <div className="sample-card-visual">
-                <span className="sample-card-emoji">{item.icon}</span>
                 <span className="sample-card-badge">{item.category}</span>
               </div>
 
@@ -173,12 +198,12 @@ export function SampleModal({ isOpen, onClose, onSelectSample }: SampleModalProp
                     <span className="spec-unit-val font-mono">{item.faces.toLocaleString()}</span>
                   </div>
                   <div className="spec-unit">
-                    <span className="spec-unit-label">QEM Decim</span>
-                    <span className="spec-unit-val text-emerald-400 font-mono">{item.decimation}</span>
+                    <span className="spec-unit-label">QEM Target</span>
+                    <span className="spec-unit-val text-[#4fd18b] font-mono">{item.decimation}</span>
                   </div>
                   <div className="spec-unit">
                     <span className="spec-unit-label">PBR Maps</span>
-                    <span className="spec-unit-val text-purple-400">3x 1024px</span>
+                    <span className="spec-unit-val text-[#8fa2ff]">4x 1024px</span>
                   </div>
                 </div>
 
@@ -189,9 +214,9 @@ export function SampleModal({ isOpen, onClose, onSelectSample }: SampleModalProp
                     onSelectSample(item);
                     onClose();
                   }}
-                  className="sample-load-action"
+                  className="sample-load-action glossy-btn"
                 >
-                  <span>Load Into Studio</span>
+                  <span>Generate in Studio</span>
                   <ArrowUpRight className="w-3.5 h-3.5" />
                 </button>
               </div>

@@ -1,21 +1,18 @@
-import { Suspense, useRef, useEffect, useMemo, useState } from 'react';
+import { Suspense, useRef, useEffect, useMemo } from 'react';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
-import { OrbitControls, Grid, useGLTF, Html, ContactShadows } from '@react-three/drei';
+import { OrbitControls, Grid, useGLTF, Html, ContactShadows, Environment, Lightformer } from '@react-three/drei';
 import * as THREE from 'three';
 import type { RenderMode, CameraPreset, ViewportSettings } from '../types';
-// @ts-ignore
-import { soundFx } from './audio3d.js';
 
 interface Scene3DProps {
   modelUrl: string | null;
+  colliderUrl?: string | null;
   renderMode: RenderMode;
   autoRotate: boolean;
   lightIntensity: number;
-  explodeProgress: number;
   settings: ViewportSettings;
   cameraPreset: CameraPreset;
   resetTrigger: number;
-  showKinematics?: boolean;
 }
 
 function LoadingSpinner() {
@@ -26,208 +23,169 @@ function LoadingSpinner() {
         <div className="canvas-spinner-ring" />
         <div className="canvas-loader-text-group">
           <span className="canvas-loader-title">Synthesizing 3D Geometry</span>
-          <span className="canvas-loader-sub">Streaming vertex buffers & PBR materials...</span>
+          <span className="canvas-loader-sub">Running QEM optimization & 1024px PBR baking...</span>
         </div>
       </div>
     </Html>
   );
 }
 
-// 3D Floating Leader Callout Badge with SVG leader pointer
-function PartLeaderBadge({
-  position,
-  label,
-  subLabel,
-  color = '#38bdf8'
-}: {
-  position: [number, number, number];
-  label: string;
-  subLabel?: string;
-  color?: string;
-}) {
-  return (
-    <Html position={position} center distanceFactor={8} zIndexRange={[100, 0]}>
-      <div className="callout-leader-card pointer-events-none select-none">
-        <div className="callout-dot" style={{ backgroundColor: color, boxShadow: `0 0 10px ${color}` }} />
-        <div className="callout-box">
-          <span className="callout-title" style={{ color }}>{label}</span>
-          {subLabel && <span className="callout-sub">{subLabel}</span>}
-        </div>
-      </div>
-    </Html>
-  );
-}
+function ColliderOverlay({ url, scale }: { url: string; scale: number }) {
+  const { scene } = useGLTF(url);
+  const colliderScene = useMemo(() => {
+    const c = scene.clone(true);
+    const wireMat = new THREE.MeshBasicMaterial({
+      color: '#34d399',
+      wireframe: true,
+      transparent: true,
+      opacity: 0.45,
+      depthTest: true
+    });
+    c.traverse((child) => {
+      if ((child as THREE.Mesh).isMesh) {
+        (child as THREE.Mesh).material = wireMat;
+      }
+    });
+    return c;
+  }, [scene]);
 
-// Center-of-Mass & Kinematics Coordinate Axes (RGB = XYZ)
-function KinematicsAxes({ position = [0, 1.0, 0] }: { position?: [number, number, number] }) {
-  return (
-    <group position={position}>
-      {/* Center of Mass Indicator Sphere */}
-      <mesh>
-        <sphereGeometry args={[0.07, 16, 16]} />
-        <meshBasicMaterial color="#f59e0b" wireframe />
-      </mesh>
-      {/* X Axis Arrow (Red) */}
-      <mesh position={[0.4, 0, 0]} rotation={[0, 0, -Math.PI / 2]}>
-        <cylinderGeometry args={[0.015, 0.015, 0.8, 8]} />
-        <meshBasicMaterial color="#ef4444" />
-      </mesh>
-      {/* Y Axis Arrow (Green) */}
-      <mesh position={[0, 0.4, 0]}>
-        <cylinderGeometry args={[0.015, 0.015, 0.8, 8]} />
-        <meshBasicMaterial color="#10b981" />
-      </mesh>
-      {/* Z Axis Arrow (Blue) */}
-      <mesh position={[0, 0, 0.4]} rotation={[Math.PI / 2, 0, 0]}>
-        <cylinderGeometry args={[0.015, 0.015, 0.8, 8]} />
-        <meshBasicMaterial color="#3b82f6" />
-      </mesh>
-    </group>
-  );
+  return <primitive object={colliderScene} scale={scale} />;
 }
 
 function LoadedModel({
   url,
+  colliderUrl,
   renderMode,
-  explodeProgress,
   settings
 }: {
   url: string;
+  colliderUrl?: string | null;
   renderMode: RenderMode;
-  explodeProgress: number;
   settings: ViewportSettings;
 }) {
   const { scene } = useGLTF(url);
   const clonedScene = useMemo(() => scene.clone(true), [scene]);
-  const originalPositions = useRef<Map<THREE.Object3D, THREE.Vector3>>(new Map());
-  const [meshNodes, setMeshNodes] = useState<{ mesh: THREE.Mesh; origPos: THREE.Vector3 }[]>([]);
 
-  // Collect meshes & apply materials, vertex colors, and shadow settings
   useEffect(() => {
-    const nodes: { mesh: THREE.Mesh; origPos: THREE.Vector3 }[] = [];
+    const wireOverlayTag = '__polygen_wire_overlay__';
+
+    // Remove previous wireframe overlay children before applying new mode
+    clonedScene.traverse((child) => {
+      if (child.name === wireOverlayTag && child.parent) {
+        child.parent.remove(child);
+      }
+    });
 
     clonedScene.traverse((child) => {
-      if ((child as THREE.Mesh).isMesh) {
+      if ((child as THREE.Mesh).isMesh && child.name !== wireOverlayTag) {
         const mesh = child as THREE.Mesh;
         mesh.castShadow = settings.showShadows;
         mesh.receiveShadow = settings.showShadows;
-
-        if (!originalPositions.current.has(mesh)) {
-          originalPositions.current.set(mesh, mesh.position.clone());
-        }
-
-        const orig = originalPositions.current.get(mesh) || mesh.position.clone();
-        nodes.push({ mesh, origPos: orig });
 
         const hasVertexColors = !!(mesh.geometry && mesh.geometry.attributes && mesh.geometry.attributes.color);
 
         if (renderMode === 'wireframe') {
           mesh.material = new THREE.MeshBasicMaterial({
-            color: settings.wireframeColor || '#00f0ff',
+            color: settings.wireframeColor || '#38bdf8',
             wireframe: true
           });
         } else if (renderMode === 'shaded') {
           mesh.material = new THREE.MeshStandardMaterial({
-            color: settings.clayColor || '#e2e8f0',
+            color: settings.clayColor || '#cbd5e1',
             roughness: Math.max(0.1, Math.min(1.0, 0.55 * settings.roughnessMultiplier)),
             metalness: Math.max(0.0, Math.min(1.0, 0.1 * settings.metalnessMultiplier)),
             wireframe: false
           });
         } else {
-          // PBR Mode - ensure vertex colors and specular highlights are active
-          if (Array.isArray(mesh.material)) {
-            mesh.material = mesh.material.map((m) => {
-              const std = (m as THREE.MeshStandardMaterial).clone();
-              std.wireframe = false;
-              if (hasVertexColors) std.vertexColors = true;
-              std.roughness = Math.max(0.15, Math.min(0.75, 0.35 * settings.roughnessMultiplier));
-              std.metalness = Math.max(0.1, Math.min(0.65, 0.35 * settings.metalnessMultiplier));
-              std.needsUpdate = true;
-              return std;
-            });
-          } else if (mesh.material) {
-            const std = (mesh.material as THREE.MeshStandardMaterial).clone();
+          // PBR & PBR+Wire modes preserve Albedo, Normal, Roughness & Metalness maps
+          const applyPbrTuning = (mat: THREE.Material) => {
+            const std = (mat as THREE.MeshStandardMaterial).clone();
             std.wireframe = false;
-            if (hasVertexColors) std.vertexColors = true;
-            std.roughness = Math.max(0.15, Math.min(0.75, 0.35 * settings.roughnessMultiplier));
-            std.metalness = Math.max(0.1, Math.min(0.65, 0.35 * settings.metalnessMultiplier));
+            const hasAnyTexture = !!(std.map || std.normalMap || std.roughnessMap || std.metalnessMap);
+            if (hasVertexColors && !std.map) {
+              std.vertexColors = true;
+            }
+            if (hasAnyTexture) {
+              std.roughness = Math.max(0.08, Math.min(1.0, (std.roughness ?? 1.0) * settings.roughnessMultiplier));
+              std.metalness = Math.max(0.0, Math.min(1.0, (std.metalness ?? 1.0) * settings.metalnessMultiplier));
+            } else {
+              std.roughness = Math.max(0.15, Math.min(0.85, 0.4 * settings.roughnessMultiplier));
+              std.metalness = Math.max(0.05, Math.min(0.85, 0.3 * settings.metalnessMultiplier));
+            }
+            std.envMapIntensity = settings.envIntensity ?? 0.85;
             std.needsUpdate = true;
-            mesh.material = std;
+            return std;
+          };
+
+          if (Array.isArray(mesh.material)) {
+            mesh.material = mesh.material.map(applyPbrTuning);
+          } else if (mesh.material) {
+            mesh.material = applyPbrTuning(mesh.material);
+          }
+
+          // Add clean QEM topology wireframe overlay in 'overlay' mode
+          if (renderMode === 'overlay') {
+            const wireMat = new THREE.MeshBasicMaterial({
+              color: settings.wireframeColor || '#8fa2ff',
+              wireframe: true,
+              transparent: true,
+              opacity: 0.28,
+              depthTest: true
+            });
+            const wireMesh = new THREE.Mesh(mesh.geometry, wireMat);
+            wireMesh.name = wireOverlayTag;
+            wireMesh.scale.setScalar(1.002);
+            mesh.add(wireMesh);
           }
         }
       }
     });
-
-    setMeshNodes(nodes);
   }, [clonedScene, renderMode, settings]);
 
-  // Handle Exploded View Kinematics with sound effects
-  useEffect(() => {
-    soundFx.updateExplodeAudio(explodeProgress);
-
-    clonedScene.traverse((child) => {
-      if ((child as THREE.Mesh).isMesh) {
-        const mesh = child as THREE.Mesh;
-        const orig = originalPositions.current.get(mesh);
-        if (orig) {
-          const dir = orig.clone().normalize();
-          if (dir.lengthSq() < 0.001) dir.set(0, 1, 0);
-          mesh.position.copy(orig).add(dir.multiplyScalar(explodeProgress * 1.7));
-        }
-      }
-    });
-  }, [clonedScene, explodeProgress]);
-
-  // Gentle subtle breathing float animation when not exploded
   const groupRef = useRef<THREE.Group>(null);
   useFrame(({ clock }) => {
-    if (groupRef.current && explodeProgress <= 0.02) {
+    if (groupRef.current) {
       const t = clock.getElapsedTime();
-      groupRef.current.position.y = Math.sin(t * 1.4) * 0.04;
-    } else if (groupRef.current) {
-      groupRef.current.position.y = 0;
+      groupRef.current.position.y = Math.sin(t * 1.2) * 0.025;
     }
   });
 
-  // Measure exact bounds and auto-normalize scale so model is NEVER clipped or oversized
-  const { normalizedScale, offsetX, verticalOffset, offsetZ } = useMemo(() => {
+  const { normalizedScale, offsetX, verticalOffset, offsetZ, boundingBoxHelper } = useMemo(() => {
     const box = new THREE.Box3().setFromObject(clonedScene);
     const size = box.getSize(new THREE.Vector3());
     const center = box.getCenter(new THREE.Vector3());
     const maxDim = Math.max(size.x, size.y, size.z);
-    const targetDim = 1.9; // Optimal hero scale in 3D viewport
+    const targetDim = 1.9;
     const scale = maxDim > 0.01 ? targetDim / maxDim : 1.0;
+
+    const scaledBox = new THREE.Box3(
+      new THREE.Vector3((box.min.x - center.x) * scale, 0, (box.min.z - center.z) * scale),
+      new THREE.Vector3((box.max.x - center.x) * scale, size.y * scale, (box.max.z - center.z) * scale)
+    );
+    const helper = new THREE.Box3Helper(scaledBox, new THREE.Color('#8fa2ff'));
+
     return {
       normalizedScale: scale,
       offsetX: -center.x * scale,
       verticalOffset: -box.min.y * scale,
-      offsetZ: -center.z * scale
+      offsetZ: -center.z * scale,
+      boundingBoxHelper: helper
     };
   }, [clonedScene]);
 
   return (
-    <group position={[offsetX, verticalOffset, offsetZ]}>
-      <group ref={groupRef}>
-        <primitive object={clonedScene} scale={normalizedScale} />
-
-        {/* 3D Floating Part Leaders when Exploded */}
-        {explodeProgress > 0.15 &&
-          meshNodes.slice(0, 4).map((node, idx) => {
-            const worldPos = new THREE.Vector3();
-            node.mesh.getWorldPosition(worldPos);
-            const titles = ['Core Structure', 'Sub-Assembly', 'Actuator Flange', 'Kinematic Link'];
-            const subs = ['Titanium grade', 'PBR mapped', 'Watertight', 'Dynamic offset'];
-            return (
-              <PartLeaderBadge
-                key={idx}
-                position={[worldPos.x, worldPos.y + 0.35, worldPos.z]}
-                label={titles[idx % titles.length]}
-                subLabel={subs[idx % subs.length]}
-                color={idx === 0 ? '#38bdf8' : idx === 1 ? '#a855f7' : idx === 2 ? '#34d399' : '#fbbf24'}
-              />
-            );
-          })}
+    <group>
+      <group position={[offsetX, verticalOffset, offsetZ]}>
+        <group ref={groupRef}>
+          <primitive object={clonedScene} scale={normalizedScale} />
+          {settings.showCollider && colliderUrl && (
+            <Suspense fallback={null}>
+              <ColliderOverlay url={colliderUrl} scale={normalizedScale} />
+            </Suspense>
+          )}
+        </group>
       </group>
+      {settings.showBounds && <primitive object={boundingBoxHelper} />}
     </group>
   );
 }
@@ -235,11 +193,13 @@ function LoadedModel({
 function CameraRig({
   preset,
   resetTrigger,
-  autoRotate
+  autoRotate,
+  turntableSpeed = 1.0
 }: {
   preset: CameraPreset;
   resetTrigger: number;
   autoRotate: boolean;
+  turntableSpeed?: number;
 }) {
   const { camera } = useThree();
   const controlsRef = useRef<any>(null);
@@ -266,74 +226,67 @@ function CameraRig({
   return (
     <OrbitControls
       ref={controlsRef}
-      autoRotate={autoRotate}
-      autoRotateSpeed={1.8}
+      makeDefault
       enableDamping
-      dampingFactor={0.06}
-      maxPolarAngle={Math.PI / 2 + 0.08}
-      minDistance={1.0}
-      maxDistance={20}
+      dampingFactor={0.05}
+      autoRotate={autoRotate}
+      autoRotateSpeed={1.6 * turntableSpeed}
+      minDistance={1.5}
+      maxDistance={15}
+      maxPolarAngle={Math.PI / 2 - 0.02}
     />
   );
 }
 
-// Circular Studio Stage Plinth with glowing outer bevel & rotating tick marks
 function StudioPedestal() {
-  const ticksRef = useRef<THREE.Mesh>(null);
-  useFrame((_, delta) => {
-    if (ticksRef.current) ticksRef.current.rotation.z += delta * 0.06;
-  });
-
   return (
-    <group position={[0, -0.015, 0]}>
-      {/* Dark metallic circular stage */}
-      <mesh receiveShadow position={[0, -0.05, 0]}>
-        <cylinderGeometry args={[2.85, 2.95, 0.1, 64]} />
-        <meshStandardMaterial
-          color="#131724"
-          roughness={0.65}
-          metalness={0.25}
-        />
+    <group position={[0, -0.02, 0]}>
+      <mesh rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
+        <circleGeometry args={[1.42, 64]} />
+        <meshStandardMaterial color="#101218" roughness={0.4} metalness={0.8} />
       </mesh>
-      {/* Outer neon bevel ring (flat on the floor in XZ) */}
-      <mesh position={[0, 0.006, 0]} rotation={[-Math.PI / 2, 0, 0]}>
-        <ringGeometry args={[2.8, 2.88, 64]} />
-        <meshBasicMaterial
-          color="#6366f1"
-          transparent
-          opacity={0.45}
-          side={THREE.DoubleSide}
-        />
-      </mesh>
-      {/* Slowly revolving concentric tick ring (flat on the floor in XZ) */}
-      <mesh ref={ticksRef} position={[0, 0.007, 0]} rotation={[-Math.PI / 2, 0, 0]}>
-        <ringGeometry args={[2.4, 2.45, 32]} />
-        <meshBasicMaterial
-          color="#38bdf8"
-          transparent
-          opacity={0.25}
-          wireframe
-          side={THREE.DoubleSide}
-        />
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.004, 0]}>
+        <ringGeometry args={[1.38, 1.42, 64]} />
+        <meshBasicMaterial color="#8fa2ff" transparent opacity={0.45} side={THREE.DoubleSide} />
       </mesh>
     </group>
   );
 }
 
+function HdriEnvironment({ preset = 'studio', intensity = 0.85 }: { preset?: string; intensity?: number }) {
+  const palette =
+    preset === 'sunset'
+      ? { key: '#ffedd5', fill: '#fb923c', rim: '#c084fc', ground: '#451a03' }
+      : preset === 'industrial'
+        ? { key: '#e2e8f0', fill: '#94a3b8', rim: '#38bdf8', ground: '#0f172a' }
+        : preset === 'night'
+          ? { key: '#93c5fd', fill: '#6366f1', rim: '#38bdf8', ground: '#090d16' }
+          : { key: '#ffffff', fill: '#dbeafe', rim: '#e0e7ff', ground: '#1e293b' };
+
+  return (
+    <Environment resolution={256} frames={1} environmentIntensity={intensity}>
+      <Lightformer form="rect" intensity={2.2} color={palette.key} position={[0, 5, 2]} rotation={[Math.PI / 2, 0, 0]} scale={[8, 4, 1]} />
+      <Lightformer form="rect" intensity={1.4} color={palette.fill} position={[-5, 2, 2]} rotation={[0, Math.PI / 2, 0]} scale={[6, 3, 1]} />
+      <Lightformer form="rect" intensity={1.6} color={palette.rim} position={[5, 2, -4]} rotation={[0, -Math.PI / 2, 0]} scale={[6, 3, 1]} />
+      <Lightformer form="ring" intensity={0.9} color={palette.ground} position={[0, -4, 0]} rotation={[-Math.PI / 2, 0, 0]} scale={10} />
+    </Environment>
+  );
+}
+
 export function Scene3D({
   modelUrl,
+  colliderUrl,
   renderMode,
   autoRotate,
   lightIntensity,
-  explodeProgress,
   settings,
   cameraPreset,
-  resetTrigger,
-  showKinematics = false
+  resetTrigger
 }: Scene3DProps) {
   return (
     <div className="scene-container">
       <Canvas
+        resize={{ debounce: 0, scroll: false }}
         shadows={settings.showShadows}
         camera={{ position: [0, 1.2, 4.4], fov: 38 }}
         gl={{
@@ -343,11 +296,14 @@ export function Scene3D({
           toneMappingExposure: 1.0
         }}
       >
-        {/* Balanced Ambient & Hemisphere Lighting */}
+        <HdriEnvironment
+          preset={settings.hdriPreset || 'studio'}
+          intensity={(settings.envIntensity ?? 0.85) * lightIntensity}
+        />
+
         <ambientLight intensity={lightIntensity * 0.65} />
         <hemisphereLight args={['#ffffff', '#1e293b', lightIntensity * 0.6]} />
 
-        {/* Studio Key Light (warm white with soft shadow) */}
         <directionalLight
           position={[5, 9, 6]}
           intensity={lightIntensity * 1.4}
@@ -357,36 +313,18 @@ export function Scene3D({
           shadow-bias={-0.0001}
         />
 
-        {/* Fill Light (cool sky blue for clear silhouette) */}
-        <directionalLight
-          position={[-6, 6, -4]}
-          intensity={lightIntensity * 0.75}
-          color="#93c5fd"
-        />
+        <directionalLight position={[-6, 6, -4]} intensity={lightIntensity * 0.75} color="#93c5fd" />
+        <directionalLight position={[0, 6, -7]} intensity={lightIntensity * 0.85} color="#a855f7" />
+        <pointLight position={[0, -2, 0]} intensity={lightIntensity * 0.35} color="#38bdf8" />
 
-        {/* Rim / Back Light (electric violet/cyan accent for edge definition) */}
-        <directionalLight
-          position={[0, 6, -7]}
-          intensity={lightIntensity * 0.85}
-          color="#a855f7"
-        />
-
-        {/* Under-Bounce Uplight */}
-        <pointLight
-          position={[0, -2, 0]}
-          intensity={lightIntensity * 0.35}
-          color="#38bdf8"
-        />
-
-        {/* 3D Model with Suspense */}
         <Suspense fallback={<LoadingSpinner />}>
           {modelUrl && (
             <>
               <LoadedModel
                 key={modelUrl}
                 url={modelUrl}
+                colliderUrl={colliderUrl}
                 renderMode={renderMode}
-                explodeProgress={explodeProgress}
                 settings={settings}
               />
               <StudioPedestal />
@@ -401,10 +339,6 @@ export function Scene3D({
           )}
         </Suspense>
 
-        {/* Center of Mass & Kinematics Axes */}
-        {showKinematics && modelUrl && <KinematicsAxes position={[0, 0.9, 0]} />}
-
-        {/* Studio Grid Floor */}
         {settings.showGrid && (
           <Grid
             renderOrder={-1}
@@ -424,6 +358,7 @@ export function Scene3D({
           preset={cameraPreset}
           resetTrigger={resetTrigger}
           autoRotate={autoRotate}
+          turntableSpeed={settings.turntableSpeed ?? 1.0}
         />
       </Canvas>
     </div>
