@@ -57,36 +57,46 @@ SAMPLES_DIR = Path(__file__).resolve().parent.parent / "samples"
 # =====================================================================
 
 class LoginRequest(BaseModel):
-    username: str = Field(..., description="Username entered by user")
+    username: str = Field(..., description="Email address or username entered by user")
     password: str = Field(..., description="Password entered by user")
 
 class RegisterRequest(BaseModel):
     username: str = Field(..., description="Desired username")
     password: str = Field(..., description="Password")
-    email: str = Field(default="admin@polygen.ai", description="Email address")
+    email: str = Field(default="creator@polygen.studio", description="Email address")
 
-# Persistent JSON user store with default admin account
+# Persistent JSON user store seeded with a realistic public sample creator workspace
 USERS_FILE = Path(__file__).resolve().parent.parent / "users.json"
 
 DEFAULT_USERS = {
+    "sample-user": {
+        "username": "sample-user",
+        "password": "SampleUser#2026",
+        "display_name": "Sample Creator",
+        "role": "3D Technical Artist",
+        "email": "sample-user@polygen.studio"
+    },
     "admin": {
         "username": "admin",
         "password": "admin",
-        "display_name": "Administrator",
-        "role": "SuperAdmin",
-        "email": "admin@polygen.ai"
+        "display_name": "Studio Owner",
+        "role": "WorkspaceLead",
+        "email": "studio@polygen.studio"
     }
 }
 
 def _load_users() -> dict:
+    users = dict(DEFAULT_USERS)
     if USERS_FILE.exists():
         try:
             data = json.loads(USERS_FILE.read_text(encoding="utf-8"))
-            if isinstance(data, dict) and "admin" in data:
-                return data
+            if isinstance(data, dict):
+                users.update(data)
+                for k, v in DEFAULT_USERS.items():
+                    users.setdefault(k, v)
         except Exception:
             pass
-    return dict(DEFAULT_USERS)
+    return users
 
 def _save_users(users: dict) -> None:
     try:
@@ -126,7 +136,15 @@ async def auth_login(req: LoginRequest):
             "display_name": user["display_name"],
             "role": user["role"],
             "email": user["email"],
-            "permissions": ["admin", "3d_export", "kinematics", "physical_studio", "digital_build"]
+            "permissions": [
+                "studio",
+                "3d_export",
+                "lods",
+                "colliders",
+                "game_engines",
+                "usdz",
+                "telemetry"
+            ]
         }
     }
 
@@ -139,14 +157,14 @@ async def auth_register(req: RegisterRequest):
     if not uname or len(req.password.strip()) < 3:
         raise HTTPException(status_code=400, detail="Username and password (3+ chars) required")
 
-    if _find_user(uname):
-        raise HTTPException(status_code=400, detail="Username already exists")
+    if _find_user(uname) or (req.email.strip() and _find_user(req.email.strip())):
+        raise HTTPException(status_code=400, detail="An account with that handle or email already exists")
 
     USERS_DB[uname.lower()] = {
         "username": uname,
         "password": req.password.strip(),
-        "display_name": uname.capitalize(),
-        "role": "StudioDeveloper",
+        "display_name": uname.replace(".", " ").title(),
+        "role": "3D Creator",
         "email": req.email.strip()
     }
     _save_users(USERS_DB)
@@ -157,7 +175,7 @@ async def auth_register(req: RegisterRequest):
         "token_type": "bearer",
         "user": {
             "username": uname,
-            "display_name": uname.capitalize(),
+            "display_name": USERS_DB[uname.lower()]["display_name"],
             "role": USERS_DB[uname.lower()]["role"],
             "email": req.email.strip()
         }
@@ -166,15 +184,15 @@ async def auth_register(req: RegisterRequest):
 @app.get("/api/auth/me")
 async def auth_current_user():
     """
-    Returns current authenticated admin profile.
+    Returns public sample studio profile metadata.
     """
-    admin = USERS_DB["admin"]
+    profile = USERS_DB.get("sample-user") or USERS_DB["admin"]
     return {
         "authenticated": True,
-        "username": admin["username"],
-        "display_name": admin["display_name"],
-        "role": admin["role"],
-        "email": admin["email"]
+        "username": profile["username"],
+        "display_name": profile["display_name"],
+        "role": profile["role"],
+        "email": profile["email"]
     }
 
 
@@ -510,7 +528,7 @@ async def generate_procedural_assembly(req: ProceduralSynthRequest):
 
 
 # =====================================================================
-# Week 4: Game Engine Exporter, Multi-LOD & Studio Staging Endpoints
+# Week 3/4 Integrated Industry Pipeline: Materials, LODs, Collision, Audit & Exports
 # =====================================================================
 
 from app.pipeline.lod import LODGenerator
@@ -518,6 +536,94 @@ from app.pipeline.collision_hull import CollisionHullGenerator
 from app.pipeline.pbr_presets import PBRMaterialPresetEngine
 from app.pipeline.hdri_staging import HDRIStagingEngine
 from app.pipeline.game_engine_exporter import UnrealEngineExporter, UnityPrefabExporter
+from app.pipeline.geometry_audit import MidProjectGeometryAuditor
+from app.pipeline.gltf_extension_serializer import GLTFExtensionSerializer
+from app.pipeline.draco_compression import DracoGeometryCompressor
+from app.pipeline.impostor_baker import ImpostorBaker, ImpostorConfig
+from app.pipeline.physics_rigidbody import MeshPhysicsEvaluator
+from app.pipeline.usdz_exporter import USDZExporter
+from app.pipeline.vertex_cache_optimizer import VertexCacheOptimizer
+from app.pipeline.batch_orchestrator import BatchPipelineOrchestrator
+import os
+import numpy as np
+import trimesh
+from PIL import Image
+from typing import List, Optional, Dict, Any
+
+
+geometry_auditor = MidProjectGeometryAuditor()
+khr_extension_serializer = GLTFExtensionSerializer()
+batch_orchestrator = BatchPipelineOrchestrator()
+
+
+def _safe_model_id(model_id: str) -> str:
+    clean = Path(model_id).name
+    if not clean or clean in {".", ".."}:
+        raise HTTPException(status_code=400, detail="Invalid model identifier")
+    return clean
+
+
+def _load_pbr_maps(model_dir: Path) -> Dict[str, Image.Image]:
+    maps: Dict[str, Image.Image] = {}
+    for map_key in ("albedo", "normal", "roughness", "metalness"):
+        mp = model_dir / f"{map_key}.png"
+        if mp.exists():
+            try:
+                maps[map_key] = Image.open(mp)
+            except Exception:
+                pass
+    return maps
+
+
+def _load_generated_asset(model_id: str, require_exists: bool = False) -> tuple[str, Path, trimesh.Trimesh, dict, Dict[str, Image.Image], bool]:
+    """
+    Loads the persisted mesh, metadata, and 1024px PBR maps for model_id when present on disk.
+    Falls back cleanly only for synthetic test IDs unless require_exists=True.
+    """
+    clean_id = _safe_model_id(model_id)
+    model_dir = settings.OUTPUTS_DIR / clean_id
+    meta: dict = {}
+    meta_file = model_dir / "metadata.json"
+    if meta_file.exists():
+        try:
+            meta = json.loads(meta_file.read_text(encoding="utf-8"))
+        except Exception:
+            meta = {}
+
+    mesh: Optional[trimesh.Trimesh] = None
+    glb_path = model_dir / f"{clean_id}.glb"
+    obj_path = model_dir / f"{clean_id}.obj"
+
+    if glb_path.exists():
+        try:
+            loaded = trimesh.load(str(glb_path), force="mesh")
+            if isinstance(loaded, trimesh.Trimesh) and len(loaded.faces) > 0:
+                mesh = loaded
+        except Exception:
+            mesh = None
+
+    if mesh is None and obj_path.exists():
+        try:
+            loaded = trimesh.load(str(obj_path), force="mesh")
+            if isinstance(loaded, trimesh.Trimesh) and len(loaded.faces) > 0:
+                mesh = loaded
+        except Exception:
+            mesh = None
+
+    from_disk = mesh is not None
+    if mesh is None:
+        if require_exists:
+            raise HTTPException(status_code=404, detail=f"Asset '{clean_id}' not found")
+        mesh = geometry_engine.generate_mesh(f"asset {clean_id}")
+        mesh = mesh_optimizer.compute_uv_unwrapping(mesh)
+
+    pbr_maps = _load_pbr_maps(model_dir) if model_dir.exists() else {}
+    return clean_id, model_dir, mesh, meta, pbr_maps, from_disk
+
+
+def _save_model_metadata(model_dir: Path, meta: dict) -> None:
+    if model_dir.exists() and meta:
+        (model_dir / "metadata.json").write_text(json.dumps(meta, indent=2), encoding="utf-8")
 
 
 @app.get("/api/materials/presets")
@@ -538,36 +644,54 @@ class ApplyMaterialRequest(BaseModel):
 @app.post("/api/materials/apply/{model_id}")
 async def apply_pbr_material(model_id: str, req: ApplyMaterialRequest):
     """
-    Bakes and applies the specified PBR material preset to the asset.
+    Re-bakes 1024px PBR maps for the selected material preset, compiles KHR glTF extensions,
+    and updates the exported .glb / .gltf / .obj assets live.
     """
     preset = PBRMaterialPresetEngine.get_preset(req.preset_id)
     if not preset:
         raise HTTPException(status_code=400, detail=f"Invalid preset ID '{req.preset_id}'")
 
-    model_dir = settings.OUTPUTS_DIR / model_id
-    if not model_dir.exists():
-        raise HTTPException(status_code=404, detail="Model output directory not found")
+    clean_id, model_dir, mesh, meta, existing_maps, _ = _load_generated_asset(model_id, require_exists=True)
+    base_albedo = existing_maps.get("albedo")
 
-    # Load existing albedo if available
-    from PIL import Image
-    base_albedo = None
-    albedo_path = model_dir / "albedo.png"
-    if albedo_path.exists():
-        try:
-            base_albedo = Image.open(albedo_path)
-        except Exception:
-            base_albedo = None
+    baked = PBRMaterialPresetEngine.bake_preset_maps(
+        req.preset_id,
+        resolution=settings.TEXTURE_RESOLUTION,
+        base_albedo=base_albedo,
+    )
+    uv_mesh = mesh if (getattr(mesh.visual, "uv", None) is not None and len(mesh.visual.uv) == len(mesh.vertices)) else mesh_optimizer.compute_uv_unwrapping(mesh)
+    textured_mesh = texture_engine.apply_textures_to_mesh(uv_mesh, baked)
+    export_info = asset_exporter.export_asset(textured_mesh, clean_id, pbr_maps=baked)
 
-    baked = PBRMaterialPresetEngine.bake_preset_maps(req.preset_id, resolution=512, base_albedo=base_albedo)
-    for map_name, img in baked.items():
-        img.save(model_dir / f"{map_name}.png")
+    khr_extensions = khr_extension_serializer.compile_all_extensions({
+        "clearcoat": preset.clearcoat,
+        "clearcoat_roughness": preset.clearcoat_roughness,
+        "emissive_strength": preset.emissive_intensity,
+        "ior": 1.52 if preset.metalness < 0.3 else 2.2,
+    })
+
+    if meta:
+        meta["applied_preset"] = req.preset_id
+        meta["khr_extensions"] = khr_extensions
+        meta["urls"] = {
+            "glb": export_info["glb_url"],
+            "gltf": export_info["gltf_url"],
+            "obj": export_info["obj_url"],
+        }
+        _save_model_metadata(model_dir, meta)
 
     return {
-        "model_id": model_id,
+        "model_id": clean_id,
         "applied_preset": req.preset_id,
         "preset_name": preset.name,
         "category": preset.category,
-        "maps_updated": list(baked.keys())
+        "maps_updated": list(baked.keys()),
+        "khr_extensions": khr_extensions,
+        "urls": {
+            "glb": export_info["glb_url"],
+            "gltf": export_info["gltf_url"],
+            "obj": export_info["obj_url"],
+        },
     }
 
 
@@ -585,60 +709,58 @@ async def list_hdri_presets():
 @app.post("/api/lod/generate/{model_id}")
 async def generate_model_lods(model_id: str):
     """
-    Generates discrete LOD0, LOD1, LOD2, and LOD3 meshes with Hausdorff distance error calculation.
+    Generates textured discrete LOD0, LOD1, LOD2, and LOD3 .glb meshes with Hausdorff distance error.
     """
-    model_dir = settings.OUTPUTS_DIR / model_id
-    obj_path = model_dir / f"{model_id}.obj"
-    glb_path = model_dir / f"{model_id}.glb"
+    clean_id, model_dir, mesh, meta, pbr_maps, _ = _load_generated_asset(model_id)
+    lod_gen = LODGenerator(optimizer=mesh_optimizer)
+    results = lod_gen.generate_lods(mesh, pbr_maps=pbr_maps or None)
+    exported_paths = lod_gen.export_lods(model_dir, clean_id, results["lods"])
+    lod_urls = {
+        lod_name: f"/outputs/{clean_id}/{Path(path_str).name}"
+        for lod_name, path_str in exported_paths.items()
+    }
 
-    import trimesh
-    mesh = None
-    if obj_path.exists():
-        mesh = trimesh.load(str(obj_path))
-    elif glb_path.exists():
-        mesh = trimesh.load(str(glb_path), force="mesh")
-
-    if mesh is None or not isinstance(mesh, trimesh.Trimesh):
-        # Generate representative mesh if none exists
-        mesh = geometry_engine.generate_mesh(f"asset {model_id}")
-
-    lod_gen = LODGenerator()
-    results = lod_gen.generate_lods(mesh)
-    exported_paths = lod_gen.export_lods(model_dir, model_id, results["lods"])
+    if meta:
+        meta["lods"] = results["specifications"]
+        meta["lod_urls"] = lod_urls
+        _save_model_metadata(model_dir, meta)
 
     return {
-        "model_id": model_id,
+        "model_id": clean_id,
         "specifications": results["specifications"],
         "summary": results["summary"],
-        "exported_files": exported_paths
+        "exported_files": exported_paths,
+        "lod_urls": lod_urls,
     }
 
 
 @app.post("/api/collision/generate/{model_id}")
 async def generate_model_collision(model_id: str):
     """
-    Generates Convex Hull, OBB, AABB, and Capsule collision primitives.
+    Generates Convex Hull, OBB, AABB, and Capsule physics collision proxies and exports UCX OBJ + WebGL GLB overlay.
     """
-    model_dir = settings.OUTPUTS_DIR / model_id
-    obj_path = model_dir / f"{model_id}.obj"
-
-    import trimesh
-    mesh = None
-    if obj_path.exists():
-        mesh = trimesh.load(str(obj_path))
-
-    if mesh is None or not isinstance(mesh, trimesh.Trimesh):
-        mesh = geometry_engine.generate_mesh(f"asset {model_id}")
-
+    clean_id, model_dir, mesh, meta, _, _ = _load_generated_asset(model_id)
     coll_gen = CollisionHullGenerator()
     results = coll_gen.generate_all_colliders(mesh)
-    ucx_path = coll_gen.export_unreal_collision_file(model_dir, model_id, results["meshes"])
+    ucx_path = coll_gen.export_unreal_collision_file(model_dir, clean_id, results["meshes"])
+
+    collider_glb_path = model_dir / f"{clean_id}_collider.glb"
+    hull_mesh = results["meshes"]["convex_hull"].copy()
+    hull_mesh.visual = trimesh.visual.ColorVisuals(hull_mesh, face_colors=[52, 211, 153, 180])
+    collider_glb_path.write_bytes(trimesh.exchange.gltf.export_glb(hull_mesh))
+    collider_glb_url = f"/outputs/{clean_id}/{clean_id}_collider.glb"
+
+    if meta:
+        meta["collision_manifest"] = results["manifest"]
+        meta["collider_glb_url"] = collider_glb_url
+        _save_model_metadata(model_dir, meta)
 
     return {
-        "model_id": model_id,
+        "model_id": clean_id,
         "collision_manifest": results["manifest"],
         "recommended_primary": results["recommended_primary"],
-        "unreal_collision_file": ucx_path
+        "unreal_collision_file": ucx_path,
+        "collider_glb_url": collider_glb_url,
     }
 
 
@@ -653,32 +775,12 @@ async def export_for_game_engine(model_id: str, req: GameEngineExportRequest):
     """
     Produces complete, production-ready ZIP package for Unreal Engine 5 or Unity URP/HDRP.
     """
-    model_dir = settings.OUTPUTS_DIR / model_id
-    obj_path = model_dir / f"{model_id}.obj"
-
-    import trimesh
-    from PIL import Image
-
-    mesh = None
-    if obj_path.exists():
-        mesh = trimesh.load(str(obj_path))
-    if mesh is None or not isinstance(mesh, trimesh.Trimesh):
-        mesh = geometry_engine.generate_mesh(f"asset {model_id}")
-
-    # Load existing PBR maps
-    pbr_maps = {}
-    for map_key in ["albedo", "normal", "roughness", "metalness"]:
-        mp = model_dir / f"{map_key}.png"
-        if mp.exists():
-            try:
-                pbr_maps[map_key] = Image.open(mp)
-            except Exception:
-                pass
+    clean_id, model_dir, mesh, _, pbr_maps, _ = _load_generated_asset(model_id)
 
     if req.engine.lower() == "unity":
         pkg = UnityPrefabExporter.create_package(
             mesh=mesh,
-            asset_name=model_id,
+            asset_name=clean_id,
             output_dir=model_dir,
             pbr_maps=pbr_maps if pbr_maps else None,
             generate_lods=req.include_lods
@@ -686,7 +788,7 @@ async def export_for_game_engine(model_id: str, req: GameEngineExportRequest):
     else:
         pkg = UnrealEngineExporter.create_package(
             mesh=mesh,
-            asset_name=model_id,
+            asset_name=clean_id,
             output_dir=model_dir,
             pbr_maps=pbr_maps if pbr_maps else None,
             generate_lods=req.include_lods,
@@ -694,73 +796,84 @@ async def export_for_game_engine(model_id: str, req: GameEngineExportRequest):
         )
 
     return {
-        "model_id": model_id,
+        "model_id": clean_id,
         "engine": req.engine.lower(),
         "package_filename": Path(pkg["package_path"]).name,
-        "download_url": f"/outputs/{model_id}/{Path(pkg['package_path']).name}",
+        "download_url": f"/outputs/{clean_id}/{Path(pkg['package_path']).name}",
         "file_count": pkg["file_count"],
         "manifest": pkg["manifest"]
     }
-# Day 6 Enterprise 3D Pipeline Endpoints (Draco, Impostors, Physics, USDZ, Batch)
-# ============================================================================
 
-import os
-from typing import List, Optional, Dict, Any
-from app.pipeline.draco_compression import DracoGeometryCompressor
-from app.pipeline.impostor_baker import ImpostorBaker, ImpostorConfig
-from app.pipeline.advanced_pbr import ADVANCED_PBR_CATALOG
-from app.pipeline.physics_rigidbody import MeshPhysicsEvaluator
-from app.pipeline.usdz_exporter import USDZExporter
 
 class DracoCompressRequest(BaseModel):
     position_bits: int = Field(default=14, ge=8, le=24)
     normal_bits: int = Field(default=10, ge=6, le=16)
 
+
 @app.post("/api/models/{model_id}/compress/draco")
 async def compress_model_draco(model_id: str, req: DracoCompressRequest = DracoCompressRequest()):
-    mesh = geometry_engine.generate_mesh(f"asset {model_id}")
+    clean_id, _, mesh, _, _, _ = _load_generated_asset(model_id)
     compressor = DracoGeometryCompressor(position_bits=req.position_bits, normal_bits=req.normal_bits)
     verts = mesh.vertices.tolist()
     faces = mesh.faces.tolist()
     normals = mesh.vertex_normals.tolist() if hasattr(mesh, "vertex_normals") else None
     result = compressor.compress(verts, faces, normals)
-    result["model_id"] = model_id
+    result["vcache_acmr"] = VertexCacheOptimizer.compute_acmr(faces, cache_size=32)
+    result["model_id"] = clean_id
     return result
+
 
 @app.post("/api/models/{model_id}/impostor")
 async def bake_model_impostor(model_id: str):
-    mesh = geometry_engine.generate_mesh(f"asset {model_id}")
+    clean_id, _, mesh, _, _, _ = _load_generated_asset(model_id)
     baker = ImpostorBaker(ImpostorConfig(atlas_resolution=512, subdivisions=4))
-    result = baker.bake_impostor_descriptor(model_id, mesh.vertices.tolist(), mesh.faces.tolist())
+    result = baker.bake_impostor_descriptor(clean_id, mesh.vertices.tolist(), mesh.faces.tolist())
     return result
+
 
 @app.get("/api/models/{model_id}/export/usdz")
 async def export_model_usdz(model_id: str):
-    model_dir = settings.OUTPUTS_DIR / model_id
+    clean_id, model_dir, mesh, _, pbr_maps, _ = _load_generated_asset(model_id)
     os.makedirs(model_dir, exist_ok=True)
-    usdz_path = model_dir / f"{model_id}.usdz"
-    mesh = geometry_engine.generate_mesh(f"asset {model_id}")
+    usdz_path = model_dir / f"{clean_id}.usdz"
+
+    diffuse_color = (0.7, 0.7, 0.7)
+    metallic = 0.1
+    roughness = 0.4
+    if "albedo" in pbr_maps:
+        arr = np.asarray(pbr_maps["albedo"].convert("RGB"), dtype=np.float32).mean(axis=(0, 1)) / 255.0
+        diffuse_color = (float(arr[0]), float(arr[1]), float(arr[2]))
+    if "metalness" in pbr_maps:
+        metallic = float(np.asarray(pbr_maps["metalness"].convert("L"), dtype=np.float32).mean() / 255.0)
+    if "roughness" in pbr_maps:
+        roughness = float(np.asarray(pbr_maps["roughness"].convert("L"), dtype=np.float32).mean() / 255.0)
+
     pkg = USDZExporter.create_usdz_package(
         str(usdz_path),
-        model_id,
+        clean_id,
         mesh.vertices.tolist(),
         mesh.faces.tolist(),
         mesh.vertex_normals.tolist() if hasattr(mesh, "vertex_normals") else None,
+        diffuse_color=diffuse_color,
+        metallic=metallic,
+        roughness=roughness,
     )
-    pkg["download_url"] = f"/outputs/{model_id}/{model_id}.usdz"
+    pkg["download_url"] = f"/outputs/{clean_id}/{clean_id}.usdz"
+    pkg["material_sampled"] = {
+        "diffuse_color": [round(c, 3) for c in diffuse_color],
+        "metallic": round(metallic, 3),
+        "roughness": round(roughness, 3),
+    }
     return pkg
 
-from app.pipeline.vertex_cache_optimizer import VertexCacheOptimizer
-from app.pipeline.batch_orchestrator import BatchPipelineOrchestrator
-
-batch_orchestrator = BatchPipelineOrchestrator()
 
 @app.post("/api/models/{model_id}/physics/rigidbody")
 async def evaluate_model_rigidbody(model_id: str, density_kg_m3: float = 1200.0):
-    mesh = geometry_engine.generate_mesh(f"asset {model_id}")
+    clean_id, _, mesh, _, _, _ = _load_generated_asset(model_id)
     rb = MeshPhysicsEvaluator.evaluate_mesh(mesh.vertices.tolist(), mesh.faces.tolist(), density_kg_m3)
     return {
-        "model_id": model_id,
+        "model_id": clean_id,
+        "density_kg_m3": density_kg_m3,
         "mass_kg": rb.mass_kg,
         "volume_m3": rb.volume_m3,
         "center_of_mass": rb.center_of_mass,
@@ -770,9 +883,60 @@ async def evaluate_model_rigidbody(model_id: str, density_kg_m3: float = 1200.0)
         "is_stable": rb.is_stable,
     }
 
+
+@app.get("/api/models/{model_id}/engineering")
+async def get_model_engineering_report(model_id: str, density_kg_m3: float = 2700.0):
+    """
+    Unified real-time engineering audit combining topology Euler/manifold checks,
+    GPU vertex cache ACMR, Draco compression ratio, rigid-body physics, and cached LOD/collider status.
+    """
+    clean_id, _, mesh, meta, pbr_maps, _ = _load_generated_asset(model_id, require_exists=True)
+    audit = geometry_auditor.audit_trimesh(mesh, has_pbr_maps=bool(pbr_maps))
+
+    verts = mesh.vertices.tolist()
+    faces = mesh.faces.tolist()
+    normals = mesh.vertex_normals.tolist() if hasattr(mesh, "vertex_normals") else None
+
+    acmr = VertexCacheOptimizer.compute_acmr(faces, cache_size=32)
+    draco = DracoGeometryCompressor().compress(verts, faces, normals)
+    rb = MeshPhysicsEvaluator.evaluate_mesh(verts, faces, density_kg_m3)
+
+    return {
+        "model_id": clean_id,
+        "topology_audit": audit,
+        "gpu_vertex_cache": {
+            "acmr_fifo32": acmr,
+            "triangle_count": len(faces),
+        },
+        "draco_compression": {
+            "raw_size_bytes": draco["raw_size_bytes"],
+            "compressed_size_bytes": draco["compressed_size_bytes"],
+            "space_saving_pct": draco["space_saving_pct"],
+            "compression_ratio": draco["compression_ratio"],
+        },
+        "rigid_body": {
+            "density_kg_m3": density_kg_m3,
+            "mass_kg": rb.mass_kg,
+            "volume_m3": rb.volume_m3,
+            "center_of_mass": rb.center_of_mass,
+            "inertia_tensor": rb.inertia_tensor,
+            "principal_moments": rb.principal_moments,
+            "stability_tipping_angle_deg": rb.stability_tipping_angle_deg,
+            "is_stable": rb.is_stable,
+        },
+        "lods": meta.get("lods"),
+        "lod_urls": meta.get("lod_urls"),
+        "collision_manifest": meta.get("collision_manifest"),
+        "collider_glb_url": meta.get("collider_glb_url"),
+        "applied_preset": meta.get("applied_preset"),
+        "khr_extensions": meta.get("khr_extensions"),
+    }
+
+
 class BatchPipelineRequest(BaseModel):
     asset_ids: List[str]
     pipeline_stages: Optional[List[str]] = None
+
 
 @app.post("/api/pipeline/batch")
 async def submit_batch_pipeline(req: BatchPipelineRequest):
@@ -785,6 +949,7 @@ async def submit_batch_pipeline(req: BatchPipelineRequest):
         "asset_count": len(completed_job.asset_ids),
         "results": completed_job.results,
     }
+
 
 @app.get("/api/pipeline/batch/{job_id}")
 async def get_batch_job_status(job_id: str):

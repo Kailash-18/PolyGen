@@ -17,6 +17,18 @@ from PIL import Image
 from app.pipeline.lod import LODGenerator
 from app.pipeline.collision_hull import CollisionHullGenerator
 from app.pipeline.gltf_packager import GLTFPackager
+from app.pipeline.texture import TextureEngine
+from app.pipeline.optimizer import MeshOptimizer
+
+
+def _prepare_textured_mesh(mesh: trimesh.Trimesh, pbr_maps: Optional[Dict[str, Image.Image]]) -> trimesh.Trimesh:
+    """Ensures UV coordinates and 1024px PBR materials are attached prior to engine export."""
+    out = mesh.copy()
+    if getattr(out.visual, "uv", None) is None or len(out.visual.uv) != len(out.vertices):
+        out = MeshOptimizer().compute_uv_unwrapping(out)
+    if pbr_maps and all(k in pbr_maps for k in ("albedo", "normal", "roughness", "metalness")):
+        out = TextureEngine().apply_textures_to_mesh(out, pbr_maps)
+    return out
 
 
 class UnrealEngineExporter:
@@ -45,9 +57,10 @@ class UnrealEngineExporter:
 
         clean_name = asset_name.replace(" ", "_")
         files_created: List[str] = []
+        textured_mesh = _prepare_textured_mesh(mesh, pbr_maps)
 
         # 1. Main Static Mesh (SM_*)
-        mesh_glb = GLTFPackager.assemble_glb(mesh, f"SM_{clean_name}")
+        mesh_glb = GLTFPackager.assemble_glb(textured_mesh, f"SM_{clean_name}")
         main_mesh_path = ue_dir / f"SM_{clean_name}.glb"
         with open(main_mesh_path, "wb") as f:
             f.write(mesh_glb)
@@ -57,7 +70,7 @@ class UnrealEngineExporter:
         lod_data = {}
         if generate_lods:
             lod_gen = LODGenerator()
-            res_lods = lod_gen.generate_lods(mesh)
+            res_lods = lod_gen.generate_lods(textured_mesh, pbr_maps=pbr_maps)
             lod_data = res_lods["specifications"]
             for lod_name, lod_mesh in res_lods["lods"].items():
                 if lod_name != "LOD0":
@@ -208,9 +221,10 @@ class UnityPrefabExporter:
 
         clean_name = asset_name.replace(" ", "_")
         files_created: List[str] = []
+        textured_mesh = _prepare_textured_mesh(mesh, pbr_maps)
 
         # 1. Main Mesh
-        mesh_glb = GLTFPackager.assemble_glb(mesh, clean_name)
+        mesh_glb = GLTFPackager.assemble_glb(textured_mesh, clean_name)
         main_mesh_path = unity_dir / f"{clean_name}.glb"
         with open(main_mesh_path, "wb") as f:
             f.write(mesh_glb)
@@ -240,7 +254,7 @@ class UnityPrefabExporter:
         lod_data = {}
         if generate_lods:
             lod_gen = LODGenerator()
-            res_lods = lod_gen.generate_lods(mesh)
+            res_lods = lod_gen.generate_lods(textured_mesh, pbr_maps=pbr_maps)
             lod_data = res_lods["specifications"]
             for lod_name, lod_mesh in res_lods["lods"].items():
                 if lod_name != "LOD0":
