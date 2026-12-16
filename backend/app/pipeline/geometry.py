@@ -683,29 +683,247 @@ class GeometryEngine:
 
     def _create_chair(self, prompt: str = "") -> trimesh.Trimesh:
         parts = []
-        seat = trimesh.creation.box(extents=[0.95, 0.12, 0.95])
-        seat.apply_translation([0, 0.85, 0])
-        _set_colors(seat, [35, 38, 48, 255])
-        parts.append(seat)
+        p = prompt.lower()
 
-        back = trimesh.creation.box(extents=[0.85, 0.95, 0.08])
-        back.apply_translation([0, 1.35, -0.42])
-        _set_colors(back, [40, 45, 55, 255])
-        parts.append(back)
+        # Material palette extraction (rich realistic wood, leather/fabric, and brushed metal)
+        wood_col = [142, 88, 48, 255]
+        if any(w in p for w in ["oak", "maple", "ash", "pine", "light wood"]):
+            wood_col = [188, 142, 88, 255]
+        elif any(w in p for w in ["dark", "ebony", "espresso"]):
+            wood_col = [68, 48, 36, 255]
+        elif any(w in p for w in ["white", "birch", "ivory"]):
+            wood_col = [220, 212, 198, 255]
 
-        piston = _cylinder_y(radius=0.05, height=0.85, sections=20)
-        piston.apply_translation([0, 0.42, 0])
-        _set_colors(piston, [200, 205, 215, 255])
-        parts.append(piston)
+        cushion_col = [184, 114, 68, 255]  # Cognac saddle leather default
+        if any(w in p for w in ["black", "charcoal", "obsidian"]):
+            cushion_col = [56, 60, 68, 255]
+        elif any(w in p for w in ["white", "cream", "beige", "linen"]):
+            cushion_col = [224, 214, 198, 255]
+        elif any(w in p for w in ["red", "crimson", "burgundy", "maroon"]):
+            cushion_col = [178, 46, 52, 255]
+        elif any(w in p for w in ["blue", "navy", "cobalt", "azure"]):
+            cushion_col = [54, 96, 152, 255]
+        elif any(w in p for w in ["green", "emerald", "olive", "sage"]):
+            cushion_col = [56, 128, 84, 255]
+        elif any(w in p for w in ["grey", "gray", "slate"]):
+            cushion_col = [126, 132, 142, 255]
 
-        for i in range(5):
-            angle = i * (2 * math.pi / 5)
-            star_leg = trimesh.creation.box(extents=[0.06, 0.06, 0.55])
-            star_leg.apply_transform(trimesh.transformations.rotation_matrix(angle, [0, 1, 0]))
-            rad = 0.28
-            star_leg.apply_translation([rad * math.sin(angle), 0.05, rad * math.cos(angle)])
-            _set_colors(star_leg, [30, 32, 38, 255])
-            parts.append(star_leg)
+        brass_col = [212, 174, 78, 255]
+        chrome_col = [194, 202, 214, 255]
+
+        if any(w in p for w in ["office", "swivel", "ergonomic", "gaming", "task", "desk chair", "computer"]):
+            fabric = cushion_col if cushion_col != [184, 114, 68, 255] else [62, 70, 84, 255]
+            accent = [48, 145, 235, 255] if "gaming" in p else [110, 118, 132, 255]
+            dark_chassis = [46, 50, 58, 255]
+
+            hub = _cylinder_y(radius=0.075, height=0.10, sections=22)
+            hub.apply_translation([0, 0.14, 0])
+            _set_colors(hub, chrome_col)
+            parts.append(hub)
+
+            for i in range(5):
+                angle = i * (2 * math.pi / 5)
+                arm = trimesh.creation.box(extents=[0.062, 0.046, 0.44])
+                arm.apply_transform(trimesh.transformations.rotation_matrix(0.12, [1, 0, 0]))
+                arm.apply_translation([0, 0.115, 0.22])
+                arm.apply_transform(trimesh.transformations.rotation_matrix(angle, [0, 1, 0]))
+                _set_colors(arm, chrome_col)
+                parts.append(arm)
+
+                cx = 0.42 * math.sin(angle)
+                cz = 0.42 * math.cos(angle)
+                fork = _cylinder_y(radius=0.028, height=0.06, sections=14)
+                fork.apply_translation([cx, 0.075, cz])
+                _set_colors(fork, dark_chassis)
+                parts.append(fork)
+
+                caster = _cylinder_x(radius=0.045, height=0.055, sections=16)
+                caster.apply_transform(trimesh.transformations.rotation_matrix(angle, [0, 1, 0]))
+                caster.apply_translation([cx, 0.045, cz])
+                _set_colors(caster, dark_chassis)
+                parts.append(caster)
+
+            piston = _cylinder_y(radius=0.042, height=0.38, sections=22)
+            piston.apply_translation([0, 0.34, 0])
+            _set_colors(piston, chrome_col)
+            parts.append(piston)
+
+            shroud = _cylinder_y(radius=0.058, height=0.22, sections=22)
+            shroud.apply_translation([0, 0.28, 0])
+            _set_colors(shroud, dark_chassis)
+            parts.append(shroud)
+
+            mech = trimesh.creation.box(extents=[0.28, 0.07, 0.30])
+            mech.apply_translation([0, 0.54, 0])
+            _set_colors(mech, dark_chassis)
+            parts.append(mech)
+
+            lever = trimesh.creation.box(extents=[0.22, 0.028, 0.036])
+            lever.apply_translation([0.22, 0.53, 0.05])
+            _set_colors(lever, dark_chassis)
+            parts.append(lever)
+
+            shell = trimesh.creation.box(extents=[0.78, 0.055, 0.74])
+            shell.apply_translation([0, 0.585, 0.02])
+            _set_colors(shell, dark_chassis)
+            parts.append(shell)
+
+            cushion = trimesh.creation.icosphere(subdivisions=3, radius=0.40)
+            cushion.apply_scale([1.0, 0.22, 0.94])
+            cushion.apply_translation([0, 0.65, 0.03])
+            _set_colors(cushion, fabric)
+            parts.append(cushion)
+
+            spine = trimesh.creation.box(extents=[0.11, 0.56, 0.05])
+            spine.apply_transform(trimesh.transformations.rotation_matrix(-0.14, [1, 0, 0]))
+            spine.apply_translation([0, 0.84, -0.37])
+            _set_colors(spine, dark_chassis)
+            parts.append(spine)
+
+            back_pad = trimesh.creation.icosphere(subdivisions=3, radius=0.38)
+            back_pad.apply_scale([0.96, 1.06, 0.22])
+            back_pad.apply_transform(trimesh.transformations.rotation_matrix(-0.14, [1, 0, 0]))
+            back_pad.apply_translation([0, 1.12, -0.34])
+            _set_colors(back_pad, fabric)
+            parts.append(back_pad)
+
+            headrest = trimesh.creation.icosphere(subdivisions=2, radius=0.18)
+            headrest.apply_scale([1.25, 0.62, 0.45])
+            headrest.apply_transform(trimesh.transformations.rotation_matrix(-0.08, [1, 0, 0]))
+            headrest.apply_translation([0, 1.56, -0.38])
+            _set_colors(headrest, accent)
+            parts.append(headrest)
+
+            for sx in [-0.45, 0.45]:
+                arm_post = trimesh.creation.box(extents=[0.048, 0.28, 0.065])
+                arm_post.apply_translation([sx, 0.72, 0.02])
+                _set_colors(arm_post, chrome_col)
+                parts.append(arm_post)
+
+                arm_pad = trimesh.creation.box(extents=[0.10, 0.045, 0.40])
+                arm_pad.apply_translation([sx, 0.87, 0.06])
+                _set_colors(arm_pad, dark_chassis)
+                parts.append(arm_pad)
+
+            return trimesh.util.concatenate(parts)
+
+        # Default: Mid-Century Solid Walnut & Upholstered Leather Armchair (plus optional rocking runners)
+        is_rocking = "rocking" in p
+        y_lift = 0.08 if is_rocking else 0.0
+
+        # 4 splayed tapered solid wood legs (with brushed brass ferrules, or curved wood rocker runners)
+        leg_specs = [
+            (-0.34, 0.32, 0.08, 0.08),
+            (0.34, 0.32, -0.08, 0.08),
+            (-0.34, -0.32, 0.08, -0.08),
+            (0.34, -0.32, -0.08, -0.08),
+        ]
+        for lx, lz, tilt_z, tilt_x in leg_specs:
+            leg = _cylinder_y(radius=0.042, height=0.60, sections=22)
+            leg.apply_transform(trimesh.transformations.rotation_matrix(tilt_z, [0, 0, 1]))
+            leg.apply_transform(trimesh.transformations.rotation_matrix(tilt_x, [1, 0, 0]))
+            leg.apply_translation([lx, 0.30 + y_lift, lz])
+            _set_colors(leg, wood_col)
+            parts.append(leg)
+
+            if not is_rocking:
+                ferrule = _cylinder_y(radius=0.045, height=0.08, sections=20)
+                ferrule.apply_transform(trimesh.transformations.rotation_matrix(tilt_z, [0, 0, 1]))
+                ferrule.apply_transform(trimesh.transformations.rotation_matrix(tilt_x, [1, 0, 0]))
+                ferrule.apply_translation([lx * 1.06, 0.04, lz * 1.06])
+                _set_colors(ferrule, brass_col)
+                parts.append(ferrule)
+
+        if is_rocking:
+            for rx in [-0.36, 0.36]:
+                for seg in range(9):
+                    t0 = -1.0 + 2.0 * seg / 8.0
+                    z_pos = t0 * 0.56
+                    y_pos = 0.03 + 0.14 * (t0 ** 2)
+                    slope = math.atan2(0.28 * t0, 0.56)
+                    skid = trimesh.creation.box(extents=[0.068, 0.052, 0.17])
+                    skid.apply_transform(trimesh.transformations.rotation_matrix(-slope, [1, 0, 0]))
+                    skid.apply_translation([rx, y_pos, z_pos])
+                    _set_colors(skid, wood_col)
+                    parts.append(skid)
+
+        # Under-seat apron rails + H-stretcher braces for authentic joinery
+        for rz in [-0.30, 0.30]:
+            rail = trimesh.creation.box(extents=[0.68, 0.065, 0.055])
+            rail.apply_translation([0, 0.54 + y_lift, rz])
+            _set_colors(rail, wood_col)
+            parts.append(rail)
+        for rx in [-0.33, 0.33]:
+            s_rail = trimesh.creation.box(extents=[0.055, 0.065, 0.64])
+            s_rail.apply_translation([rx, 0.54 + y_lift, 0])
+            _set_colors(s_rail, wood_col)
+            parts.append(s_rail)
+
+            stretcher = _cylinder_y(radius=0.024, height=0.62, sections=14)
+            stretcher.apply_transform(trimesh.transformations.rotation_matrix(math.pi / 2, [1, 0, 0]))
+            stretcher.apply_translation([rx, 0.22 + y_lift, 0])
+            _set_colors(stretcher, wood_col)
+            parts.append(stretcher)
+
+        cross_brace = _cylinder_x(radius=0.024, height=0.66, sections=14)
+        cross_brace.apply_translation([0, 0.22 + y_lift, 0])
+        _set_colors(cross_brace, wood_col)
+        parts.append(cross_brace)
+
+        # Chamfered walnut seat frame + plump sculpted leather cushion
+        seat_frame = trimesh.creation.box(extents=[0.82, 0.06, 0.78])
+        seat_frame.apply_translation([0, 0.59 + y_lift, 0.0])
+        _set_colors(seat_frame, wood_col)
+        parts.append(seat_frame)
+
+        seat_base = trimesh.creation.box(extents=[0.74, 0.09, 0.70])
+        seat_base.apply_translation([0, 0.66 + y_lift, 0.01])
+        _set_colors(seat_base, cushion_col)
+        parts.append(seat_base)
+
+        seat_crown = trimesh.creation.icosphere(subdivisions=3, radius=0.38)
+        seat_crown.apply_scale([1.02, 0.18, 0.96])
+        seat_crown.apply_translation([0, 0.70 + y_lift, 0.01])
+        _set_colors(seat_crown, cushion_col)
+        parts.append(seat_crown)
+
+        # Swept rear backrest stiles (gently reclined) + sculpted crest rail + curved padded backrest
+        for sx in [-0.36, 0.36]:
+            stile = _cylinder_y(radius=0.038, height=0.88, sections=20)
+            stile.apply_transform(trimesh.transformations.rotation_matrix(-0.15, [1, 0, 0]))
+            stile.apply_translation([sx, 1.00 + y_lift, -0.37])
+            _set_colors(stile, wood_col)
+            parts.append(stile)
+
+        crest = trimesh.creation.box(extents=[0.80, 0.11, 0.065])
+        crest.apply_transform(trimesh.transformations.rotation_matrix(-0.15, [1, 0, 0]))
+        crest.apply_translation([0, 1.38 + y_lift, -0.42])
+        _set_colors(crest, wood_col)
+        parts.append(crest)
+
+        back_cushion = trimesh.creation.icosphere(subdivisions=3, radius=0.36)
+        back_cushion.apply_scale([0.96, 0.78, 0.24])
+        back_cushion.apply_transform(trimesh.transformations.rotation_matrix(-0.15, [1, 0, 0]))
+        back_cushion.apply_translation([0, 1.12 + y_lift, -0.36])
+        _set_colors(back_cushion, cushion_col)
+        parts.append(back_cushion)
+
+        # Contoured wooden armrests + subtle upholstered arm pads
+        for sx in [-0.39, 0.39]:
+            front_post = _cylinder_y(radius=0.034, height=0.34, sections=18)
+            front_post.apply_translation([sx, 0.75 + y_lift, 0.27])
+            _set_colors(front_post, wood_col)
+            parts.append(front_post)
+
+            arm_rail = trimesh.creation.box(extents=[0.085, 0.055, 0.70])
+            arm_rail.apply_translation([sx, 0.91 + y_lift, -0.04])
+            _set_colors(arm_rail, wood_col)
+            parts.append(arm_rail)
+
+            arm_cap = trimesh.creation.box(extents=[0.078, 0.032, 0.44])
+            arm_cap.apply_translation([sx, 0.945 + y_lift, -0.02])
+            _set_colors(arm_cap, cushion_col)
+            parts.append(arm_cap)
 
         return trimesh.util.concatenate(parts)
 
@@ -1239,26 +1457,26 @@ class GeometryEngine:
         p = prompt.lower()
 
         # 1. Color / Material extraction
-        body_col = [120, 130, 145, 255] # Default sleek slate
-        accent_col = [218, 175, 45, 255] # Default gold
-        glow_col = [0, 220, 255, 255] # Cyan glow
+        body_col = [120, 130, 145, 255]  # Default sleek slate
+        accent_col = [218, 175, 45, 255]  # Default gold
+        glow_col = [0, 220, 255, 255]  # Cyan glow
 
         if any(w in p for w in ["wood", "wooden", "oak", "timber", "rustic", "brown"]):
             body_col = [135, 85, 45, 255]
         elif any(w in p for w in ["gold", "golden", "brass", "bronze", "yellow"]):
             body_col = [220, 180, 40, 255]
         elif any(w in p for w in ["dark", "black", "stealth", "shadow", "ebony", "obsidian"]):
-            body_col = [28, 30, 36, 255]
+            body_col = [36, 40, 48, 255]
         elif any(w in p for w in ["white", "silver", "marble", "chrome", "platinum"]):
-            body_col = [235, 238, 245, 255]
+            body_col = [228, 234, 242, 255]
         elif any(w in p for w in ["red", "crimson", "ruby", "scarlet", "blood"]):
-            body_col = [215, 35, 45, 255]
+            body_col = [215, 38, 48, 255]
         elif any(w in p for w in ["green", "emerald", "nature", "jade"]):
             body_col = [35, 160, 65, 255]
         elif any(w in p for w in ["purple", "violet", "arcane", "void", "amethyst"]):
             body_col = [150, 55, 215, 255]
         elif any(w in p for w in ["blue", "azure", "cyan", "sapphire"]):
-            body_col = [25, 120, 230, 255]
+            body_col = [28, 125, 230, 255]
 
         if "neon" in p or "plasma" in p or "magenta" in p or "pink" in p:
             glow_col = [235, 30, 160, 255]
@@ -1268,123 +1486,181 @@ class GeometryEngine:
             glow_col = [255, 60, 30, 255]
 
         # 2. Structural & feature detection
-        has_legs = any(w in p for w in ["leg", "legs", "foot", "feet", "tripod", "quad", "walker", "stand", "stool", "table"])
+        has_legs = any(w in p for w in ["leg", "legs", "foot", "feet", "tripod", "quad", "walker", "stool", "stand"])
         has_wheels = any(w in p for w in ["wheel", "wheels", "tread", "tire", "roller"])
         has_wings = any(w in p for w in ["wing", "wings", "fin", "fins", "glider", "flying"])
         has_handle = any(w in p for w in ["handle", "grip", "holder"])
         has_glow = any(w in p for w in ["glow", "glowing", "neon", "energy", "plasma", "crystal", "core", "magic", "light"])
+        has_blades = any(w in p for w in ["blade", "blades", "propeller", "rotor", "turbine", "spinner"])
 
-        # 3. Primary shape
-        is_box = any(w in p for w in ["box", "cube", "block", "brick", "crate", "case", "storage", "safe", "monolith", "chest", "toaster", "terminal", "console"])
+        # 3. Primary shape family
+        is_box = any(w in p for w in ["box", "cube", "block", "brick", "crate", "case", "storage", "safe", "monolith", "chest", "terminal", "console"])
         is_cylinder = any(w in p for w in ["cylinder", "tube", "pipe", "can", "silo", "pillar", "column", "spire", "chimney", "stack"])
-        is_sphere = any(w in p for w in ["sphere", "orb", "globe", "ball", "eye", "bubble", "planet", "round", "oval"])
-        is_ring = any(w in p for w in ["ring", "torus", "donut", "loop", "portal", "gateway", "halo", "belt"])
+        is_sphere = any(w in p for w in ["sphere", "orb", "ball", "eye", "bubble", "round", "oval"])
+        is_ring = any(w in p for w in ["ring", "torus", "loop", "portal", "gateway", "halo", "belt"])
         is_cone = any(w in p for w in ["cone", "pyramid", "spike", "peak", "shard", "obelisk"])
 
         base_y = 0.0
         if has_legs:
-            leg_h = 0.55
-            for dx in [-0.45, 0.45]:
-                for dz in [-0.45, 0.45]:
-                    leg = _cylinder_y(radius=0.045, height=leg_h, sections=16)
+            leg_h = 0.48
+            for dx in [-0.38, 0.38]:
+                for dz in [-0.38, 0.38]:
+                    leg = _cylinder_y(radius=0.042, height=leg_h, sections=16)
                     leg.apply_translation([dx, leg_h / 2.0, dz])
                     _set_colors(leg, [int(c * 0.8) for c in body_col[:3]] + [255])
                     parts.append(leg)
             base_y = leg_h
         elif has_wheels:
-            wh_r = 0.22
-            for dx in [-0.55, 0.55]:
-                for dz in [-0.45, 0.45]:
-                    wheel = _cylinder_x(radius=wh_r, height=0.12, sections=16)
+            wh_r = 0.20
+            for dx in [-0.48, 0.48]:
+                for dz in [-0.38, 0.38]:
+                    wheel = _cylinder_x(radius=wh_r, height=0.11, sections=16)
                     wheel.apply_translation([dx, wh_r, dz])
                     _set_colors(wheel, [28, 30, 36, 255])
                     parts.append(wheel)
-            base_y = wh_r * 2
-        else:
-            plinth = trimesh.creation.box(extents=[1.2, 0.12, 1.2])
-            plinth.apply_translation([0, 0.06, 0])
-            _set_colors(plinth, [int(c * 0.75) for c in body_col[:3]] + [255])
-            parts.append(plinth)
-            base_y = 0.12
+            base_y = wh_r * 2.0
 
-        # 4. Primary Body Assembly
+        # 4. Primary Body Assembly (never emit a crude flat square plinth + pylon slab)
         if is_box:
-            body = trimesh.creation.box(extents=[1.0, 0.9, 0.85])
-            body.apply_translation([0, base_y + 0.45, 0])
+            body = trimesh.creation.box(extents=[0.96, 0.82, 0.80])
+            body.apply_translation([0, base_y + 0.41, 0])
             _set_colors(body, body_col)
             parts.append(body)
 
-            plate = trimesh.creation.box(extents=[0.82, 0.72, 0.04])
-            plate.apply_translation([0, base_y + 0.45, 0.44])
-            _set_colors(plate, [int(c * 0.85) for c in body_col[:3]] + [255])
+            plate = trimesh.creation.box(extents=[0.78, 0.64, 0.045])
+            plate.apply_translation([0, base_y + 0.41, 0.41])
+            _set_colors(plate, [int(c * 0.82) for c in body_col[:3]] + [255])
             parts.append(plate)
         elif is_cylinder:
-            body = _cylinder_y(radius=0.52, height=1.3, sections=28)
-            body.apply_translation([0, base_y + 0.65, 0])
+            body = _cylinder_y(radius=0.46, height=1.22, sections=28)
+            body.apply_translation([0, base_y + 0.61, 0])
             _set_colors(body, body_col)
             parts.append(body)
 
-            collar = _torus_y(major_radius=0.54, minor_radius=0.03, major_sections=28)
-            collar.apply_translation([0, base_y + 1.2, 0])
+            collar = _torus_y(major_radius=0.48, minor_radius=0.032, major_sections=28)
+            collar.apply_translation([0, base_y + 1.14, 0])
             _set_colors(collar, accent_col)
             parts.append(collar)
         elif is_sphere:
-            body = trimesh.creation.icosphere(subdivisions=3, radius=0.62)
-            body.apply_translation([0, base_y + 0.62, 0])
+            body = trimesh.creation.icosphere(subdivisions=3, radius=0.56)
+            body.apply_translation([0, base_y + 0.56, 0])
             _set_colors(body, body_col)
             parts.append(body)
 
-            ring = _torus_y(major_radius=0.78, minor_radius=0.03, major_sections=32)
-            ring.apply_translation([0, base_y + 0.62, 0])
+            ring = _torus_y(major_radius=0.72, minor_radius=0.032, major_sections=32)
+            ring.apply_translation([0, base_y + 0.56, 0])
             _set_colors(ring, accent_col)
             parts.append(ring)
         elif is_ring:
-            body = _torus_y(major_radius=0.75, minor_radius=0.12, major_sections=36)
-            body.apply_translation([0, base_y + 0.75, 0])
+            body = _torus_y(major_radius=0.68, minor_radius=0.11, major_sections=36)
+            body.apply_translation([0, base_y + 0.68, 0])
             _set_colors(body, body_col)
             parts.append(body)
 
-            vortex = _cylinder_y(radius=0.62, height=0.04, sections=32)
-            vortex.apply_translation([0, base_y + 0.75, 0])
+            vortex = _cylinder_y(radius=0.54, height=0.04, sections=32)
+            vortex.apply_translation([0, base_y + 0.68, 0])
             _set_colors(vortex, glow_col)
             parts.append(vortex)
         elif is_cone:
-            body = _cone_y(radius=0.58, height=1.45, sections=20)
-            body.apply_translation([0, base_y + 0.725, 0])
+            body = _cone_y(radius=0.54, height=1.35, sections=20)
+            body.apply_translation([0, base_y + 0.675, 0])
             _set_colors(body, body_col)
             parts.append(body)
 
-            tip_gem = trimesh.creation.icosphere(subdivisions=2, radius=0.12)
-            tip_gem.apply_translation([0, base_y + 1.5, 0])
+            tip_gem = trimesh.creation.icosphere(subdivisions=2, radius=0.11)
+            tip_gem.apply_translation([0, base_y + 1.38, 0])
             _set_colors(tip_gem, glow_col)
             parts.append(tip_gem)
         else:
-            pylon = _cylinder_y(radius=0.42, height=0.95, sections=24)
-            pylon.apply_translation([0, base_y + 0.475, 0])
-            _set_colors(pylon, body_col)
-            parts.append(pylon)
+            # Prompt-seeded multi-part sculpted silhouette (gyro, chassis, vessel, or tripod instrument)
+            variant = sum(ord(ch) * (idx + 1) for idx, ch in enumerate(p)) % 3
+            if variant == 0:
+                foot = _cylinder_y(radius=0.38, height=0.08, sections=28)
+                foot.apply_translation([0, base_y + 0.04, 0])
+                _set_colors(foot, [int(c * 0.72) for c in body_col[:3]] + [255])
+                parts.append(foot)
 
-            cap = trimesh.creation.box(extents=[0.75, 0.12, 0.75])
-            cap.apply_translation([0, base_y + 0.98, 0])
-            _set_colors(cap, accent_col)
-            parts.append(cap)
+                arch = _torus_y(major_radius=0.52, minor_radius=0.045, major_sections=32)
+                arch.apply_transform(trimesh.transformations.rotation_matrix(math.pi / 2, [1, 0, 0]))
+                arch.apply_translation([0, base_y + 0.62, 0])
+                _set_colors(arch, body_col)
+                parts.append(arch)
+
+                inner_ring = _torus_y(major_radius=0.38, minor_radius=0.032, major_sections=28)
+                inner_ring.apply_transform(trimesh.transformations.rotation_matrix(0.55, [1, 0, 1]))
+                inner_ring.apply_translation([0, base_y + 0.62, 0])
+                _set_colors(inner_ring, accent_col)
+                parts.append(inner_ring)
+
+                core = trimesh.creation.icosphere(subdivisions=2, radius=0.22)
+                core.apply_translation([0, base_y + 0.62, 0])
+                _set_colors(core, glow_col)
+                parts.append(core)
+            elif variant == 1:
+                hull = trimesh.creation.icosphere(subdivisions=3, radius=0.44)
+                hull.apply_scale([1.15, 0.72, 1.55])
+                hull.apply_translation([0, base_y + 0.42, 0])
+                _set_colors(hull, body_col)
+                parts.append(hull)
+
+                canopy = trimesh.creation.icosphere(subdivisions=2, radius=0.26)
+                canopy.apply_scale([0.9, 0.65, 1.2])
+                canopy.apply_translation([0, base_y + 0.64, 0.08])
+                _set_colors(canopy, [32, 38, 52, 255])
+                parts.append(canopy)
+
+                for sx in [-0.52, 0.52]:
+                    pod = _cylinder_z(radius=0.14, height=0.68, sections=18)
+                    pod.apply_translation([sx, base_y + 0.36, -0.06])
+                    _set_colors(pod, accent_col)
+                    parts.append(pod)
+            else:
+                for i, (r, h, y_off, col) in enumerate([
+                    (0.42, 0.14, 0.07, [int(c * 0.75) for c in body_col[:3]] + [255]),
+                    (0.32, 0.46, 0.36, body_col),
+                    (0.40, 0.12, 0.64, accent_col),
+                    (0.24, 0.36, 0.88, body_col),
+                ]):
+                    tier = _cylinder_y(radius=r, height=h, sections=24)
+                    tier.apply_translation([0, base_y + y_off, 0])
+                    _set_colors(tier, col)
+                    parts.append(tier)
+                finial = trimesh.creation.icosphere(subdivisions=2, radius=0.16)
+                finial.apply_translation([0, base_y + 1.15, 0])
+                _set_colors(finial, glow_col)
+                parts.append(finial)
 
         # 5. Modifiers
+        if has_blades:
+            hub = _cylinder_z(radius=0.10, height=0.16, sections=18)
+            hub.apply_translation([0, base_y + 0.62, 0.25])
+            _set_colors(hub, accent_col)
+            parts.append(hub)
+            for i in range(4):
+                blade = trimesh.creation.box(extents=[0.14, 0.42, 0.028])
+                blade.apply_transform(trimesh.transformations.rotation_matrix(0.38, [0, 1, 0]))
+                blade.apply_translation([0, 0.25, 0])
+                blade.apply_transform(trimesh.transformations.rotation_matrix(2 * math.pi * i / 4, [0, 0, 1]))
+                blade.apply_translation([0, base_y + 0.62, 0.25])
+                _set_colors(blade, [190, 215, 235, 255])
+                parts.append(blade)
+
         if has_wings:
-            wing = trimesh.creation.box(extents=[2.4, 0.04, 0.65])
-            wing.apply_translation([0, base_y + 0.55, 0])
+            wing = trimesh.creation.box(extents=[2.2, 0.04, 0.58])
+            wing.apply_translation([0, base_y + 0.48, 0])
             _set_colors(wing, accent_col)
             parts.append(wing)
 
         if has_handle:
-            handle = trimesh.creation.box(extents=[0.06, 0.45, 0.22])
-            handle.apply_translation([0.62, base_y + 0.5, 0])
+            handle = _torus_y(major_radius=0.18, minor_radius=0.032, major_sections=20)
+            handle.apply_transform(trimesh.transformations.rotation_matrix(math.pi / 2, [0, 0, 1]))
+            handle.apply_translation([0.52, base_y + 0.48, 0])
             _set_colors(handle, accent_col)
             parts.append(handle)
 
         if has_glow:
-            glow_core = trimesh.creation.icosphere(subdivisions=2, radius=0.22)
-            glow_core.apply_translation([0, base_y + 0.55, 0.35])
+            glow_core = trimesh.creation.icosphere(subdivisions=2, radius=0.18)
+            glow_core.apply_translation([0, base_y + 0.55, 0.32])
             _set_colors(glow_core, glow_col)
             parts.append(glow_core)
 
@@ -1659,103 +1935,132 @@ class GeometryEngine:
     # -------------------------------------------------------------------------
     # MAIN INGESTION DISPATCHER
     # -------------------------------------------------------------------------
-    def generate_mesh(self, prompt: str, detail_level: str = "high", gemini_api_key: str = "") -> trimesh.Trimesh:
+    def _match_single_archetype(self, shape_prompt: str, full_prompt: str) -> trimesh.Trimesh | None:
+        """Matches a single clean subject string against extended and core multi-part 3D shapes."""
+        from app.pipeline.custom_shapes import match_extended_archetype
+
+        # 0. Extended real-world everyday, animal, architecture, and product archetypes (checked first for compound phrases like 'robot dog')
+        extended = match_extended_archetype(shape_prompt)
+        if extended is not None:
+            return extended
+
         # 1. Vehicles & Aircraft
-        if _match_words(prompt, ["car", "vehicle", "automobile", "coupe", "sedan", "truck", "sports car"]):
-            mesh = self._create_sports_car(prompt)
-        elif _match_words(prompt, ["spaceship", "starfighter", "rocket", "shuttle", "interceptor"]):
-            mesh = self._create_spaceship(prompt)
-        elif _match_words(prompt, ["airplane", "plane", "jet", "aircraft", "aeroplane", "fighter jet", "glider"]):
-            mesh = self._create_airplane(prompt)
-        elif _match_words(prompt, ["helicopter", "chopper", "rotorcraft"]):
-            mesh = self._create_helicopter()
-        elif _match_words(prompt, ["bicycle", "bike", "cycle", "motorcycle"]):
-            mesh = self._create_bicycle()
-        elif _match_words(prompt, ["boat", "ship", "vessel", "yacht", "pirate ship", "sailboat", "canoe", "frigate"]):
-            mesh = self._create_boat_ship(prompt)
-        elif _match_words(prompt, ["drone", "quadcopter", "uav", "hovercraft", "hover"]):
-            mesh = self._create_drone(prompt)
+        if _match_words(shape_prompt, ["car", "vehicle", "automobile", "coupe", "sedan", "truck", "sports car"]):
+            return self._create_sports_car(full_prompt)
+        if _match_words(shape_prompt, ["spaceship", "starfighter", "rocket", "shuttle", "interceptor"]):
+            return self._create_spaceship(full_prompt)
+        if _match_words(shape_prompt, ["airplane", "plane", "jet", "aircraft", "aeroplane", "fighter jet", "glider"]):
+            return self._create_airplane(full_prompt)
+        if _match_words(shape_prompt, ["helicopter", "chopper", "rotorcraft"]):
+            return self._create_helicopter()
+        if _match_words(shape_prompt, ["bicycle", "bike", "cycle", "motorcycle"]):
+            return self._create_bicycle()
+        if _match_words(shape_prompt, ["boat", "ship", "vessel", "yacht", "pirate ship", "sailboat", "canoe", "frigate"]):
+            return self._create_boat_ship(full_prompt)
+        if _match_words(shape_prompt, ["drone", "quadcopter", "uav", "hovercraft", "hover"]):
+            return self._create_drone(full_prompt)
 
         # 2. Robotics & Sci-Fi Tech
-        elif _match_words(prompt, ["robot arm", "robotic arm", "gripper", "claw", "manipulator", "actuator"]):
-            mesh = self._create_robot_arm(prompt)
-        elif _match_words(prompt, ["mech", "robot", "android", "cyborg", "bipedal", "gundam", "exoskeleton"]):
-            mesh = self._create_mech(prompt)
-        elif _match_words(prompt, ["turret", "cannon", "artillery", "sentry gun", "mortar"]):
-            mesh = self._create_turret_cannon(prompt)
-        elif _match_words(prompt, ["computer", "console", "terminal", "generator", "battery", "gadget", "device", "server"]):
-            mesh = self._create_tech_gadget(prompt)
-        elif _match_words(prompt, ["laptop", "notebook", "macbook"]):
-            mesh = self._create_laptop()
-        elif _match_words(prompt, ["camera", "dslr", "lens"]):
-            mesh = self._create_camera()
-        elif _match_words(prompt, ["headphones", "headset", "earphones"]):
-            mesh = self._create_headphones()
-        elif _match_words(prompt, ["telescope", "observatory"]):
-            mesh = self._create_telescope()
+        if _match_words(shape_prompt, ["robot arm", "robotic arm", "gripper", "claw", "manipulator", "actuator"]):
+            return self._create_robot_arm(full_prompt)
+        if _match_words(shape_prompt, ["mech", "robot", "android", "cyborg", "bipedal", "gundam", "exoskeleton"]):
+            return self._create_mech(full_prompt)
+        if _match_words(shape_prompt, ["turret", "cannon", "artillery", "sentry gun", "mortar"]):
+            return self._create_turret_cannon(full_prompt)
+        if _match_words(shape_prompt, ["computer", "console", "terminal", "generator", "battery", "gadget", "device", "server"]):
+            return self._create_tech_gadget(full_prompt)
+        if _match_words(shape_prompt, ["laptop", "notebook", "macbook"]):
+            return self._create_laptop()
+        if _match_words(shape_prompt, ["camera", "dslr", "lens"]):
+            return self._create_camera()
+        if _match_words(shape_prompt, ["headphones", "headset", "earphones"]):
+            return self._create_headphones()
+        if _match_words(shape_prompt, ["telescope", "observatory"]):
+            return self._create_telescope()
 
         # 3. Weapons & Combat
-        elif _match_words(prompt, ["sword", "blade", "broadsword", "katana", "rapier", "saber", "cutlass"]):
-            mesh = self._create_sword(prompt)
-        elif _match_words(prompt, ["axe", "hatchet", "tomahawk", "halberd"]):
-            mesh = self._create_axe(prompt)
-        elif _match_words(prompt, ["hammer", "mace", "morningstar", "warhammer", "mjolnir"]):
-            mesh = self._create_hammer(prompt)
-        elif _match_words(prompt, ["shield", "buckler", "aegis", "targe"]):
-            mesh = self._create_shield(prompt)
-        elif _match_words(prompt, ["gun", "blaster", "pistol", "rifle", "plasma gun", "laser gun"]):
-            mesh = self._create_gun_blaster(prompt)
-        elif _match_words(prompt, ["staff", "scepter", "wand", "rod"]):
-            mesh = self._create_staff(prompt)
+        if _match_words(shape_prompt, ["sword", "blade", "broadsword", "katana", "rapier", "saber", "cutlass"]):
+            return self._create_sword(full_prompt)
+        if _match_words(shape_prompt, ["axe", "hatchet", "tomahawk", "halberd"]):
+            return self._create_axe(full_prompt)
+        if _match_words(shape_prompt, ["hammer", "mace", "morningstar", "warhammer", "mjolnir"]):
+            return self._create_hammer(full_prompt)
+        if _match_words(shape_prompt, ["shield", "buckler", "aegis", "targe"]):
+            return self._create_shield(full_prompt)
+        if _match_words(shape_prompt, ["gun", "blaster", "pistol", "rifle", "plasma gun", "laser gun"]):
+            return self._create_gun_blaster(full_prompt)
+        if _match_words(shape_prompt, ["staff", "scepter", "wand", "rod"]):
+            return self._create_staff(full_prompt)
 
         # 4. Containers, Furniture, Music & Everyday Objects
-        elif _match_words(prompt, ["table", "desk", "coffee table", "dining table", "counter", "workbench"]):
-            mesh = self._create_table(prompt)
-        elif _match_words(prompt, ["sofa", "couch", "loveseat", "armchair"]):
-            mesh = self._create_sofa()
-        elif _match_words(prompt, ["lamp", "lantern", "desk lamp", "floor lamp"]):
-            mesh = self._create_lamp()
-        elif _match_words(prompt, ["guitar", "violin", "cello", "banjo", "ukulele"]):
-            mesh = self._create_guitar()
-        elif _match_words(prompt, ["piano", "synthesizer", "keyboard"]):
-            mesh = self._create_piano()
-        elif _match_words(prompt, ["trophy", "award"]):
-            mesh = self._create_trophy()
-        elif _match_words(prompt, ["barrel", "keg", "cask", "vat"]):
-            mesh = self._create_barrel(prompt)
-        elif _match_words(prompt, ["mug", "cup", "coffee mug", "teacup", "tankard", "chalice", "goblet", "stein"]):
-            mesh = self._create_mug_cup(prompt)
-        elif _match_words(prompt, ["chest", "coffer", "box", "crate"]):
-            mesh = self._create_chest(prompt)
-        elif _match_words(prompt, ["potion", "bottle", "flask", "elixir", "vial"]):
-            mesh = self._create_potion(prompt)
-        elif _match_words(prompt, ["vase", "pot", "urn", "amphora"]):
-            mesh = self._create_vase(prompt)
+        if _match_words(shape_prompt, ["table", "desk", "coffee table", "dining table", "counter", "workbench"]):
+            return self._create_table(full_prompt)
+        if _match_words(shape_prompt, ["sofa", "couch", "loveseat", "armchair"]):
+            return self._create_sofa()
+        if _match_words(shape_prompt, ["lamp", "lantern", "desk lamp", "floor lamp"]):
+            return self._create_lamp()
+        if _match_words(shape_prompt, ["guitar", "violin", "cello", "banjo", "ukulele"]):
+            return self._create_guitar()
+        if _match_words(shape_prompt, ["piano", "synthesizer", "keyboard"]):
+            return self._create_piano()
+        if _match_words(shape_prompt, ["trophy", "award"]):
+            return self._create_trophy()
+        if _match_words(shape_prompt, ["barrel", "keg", "cask", "vat"]):
+            return self._create_barrel(full_prompt)
+        if _match_words(shape_prompt, ["mug", "cup", "coffee mug", "teacup", "tankard", "chalice", "goblet", "stein"]):
+            return self._create_mug_cup(full_prompt)
+        if _match_words(shape_prompt, ["chest", "coffer", "box", "crate"]):
+            return self._create_chest(full_prompt)
+        if _match_words(shape_prompt, ["potion", "bottle", "flask", "elixir", "vial"]):
+            return self._create_potion(full_prompt)
+        if _match_words(shape_prompt, ["vase", "pot", "urn", "amphora"]):
+            return self._create_vase(full_prompt)
 
         # 5. Wearables & Jewelry
-        elif _match_words(prompt, ["helmet", "mask", "visor", "bascinet", "headgear", "kabuto"]):
-            mesh = self._create_helmet(prompt)
-        elif _match_words(prompt, ["ring", "crown", "tiara", "circlet", "amulet", "gemstone ring"]):
-            mesh = self._create_ring_crown(prompt)
+        if _match_words(shape_prompt, ["helmet", "mask", "visor", "bascinet", "headgear", "kabuto"]):
+            return self._create_helmet(full_prompt)
+        if _match_words(shape_prompt, ["ring", "crown", "tiara", "circlet", "amulet", "gemstone ring"]):
+            return self._create_ring_crown(full_prompt)
 
         # 6. Architecture & Nature
-        elif _match_words(prompt, ["tower", "castle", "fortress", "keep", "watchtower", "bastion", "lighthouse"]):
-            mesh = self._create_tower_castle(prompt)
-        elif _match_words(prompt, ["tree", "pine", "palm", "mushroom", "fungus", "shroom"]):
-            mesh = self._create_tree_mushroom(prompt)
-        elif _match_words(prompt, ["crystal", "gem", "mineral", "geode", "quartz"]):
-            mesh = self._create_crystal(prompt)
-        elif _match_words(prompt, ["chair", "seat", "stool", "throne", "bench"]):
-            mesh = self._create_chair(prompt)
+        if _match_words(shape_prompt, ["tower", "castle", "fortress", "keep", "watchtower", "bastion", "lighthouse"]):
+            return self._create_tower_castle(full_prompt)
+        if _match_words(shape_prompt, ["tree", "pine", "palm", "mushroom", "fungus", "shroom"]):
+            return self._create_tree_mushroom(full_prompt)
+        if _match_words(shape_prompt, ["crystal", "gem", "mineral", "geode", "quartz"]):
+            return self._create_crystal(full_prompt)
+        if _match_words(shape_prompt, ["chair", "seat", "stool", "throne", "bench"]):
+            specialty = ["egg", "bean", "wheelchair", "barber", "folding", "beach", "recliner", "papasan", "hammock", "director"]
+            if not any(w in shape_prompt.lower() for w in specialty):
+                return self._create_chair(full_prompt)
+        return None
 
-        # 7. Gemini-Guided Arbitrary 3D Shape Synthesis + Procedural Fallback
-        else:
-            from app.core.config import settings
-            from app.pipeline.gemini_3d import synthesize_with_gemini
+    def generate_mesh(self, prompt: str, detail_level: str = "high", gemini_api_key: str = "") -> trimesh.Trimesh:
+        from app.core.config import settings
+        from app.pipeline.custom_shapes import extract_subject_prompt, try_compose_compound_prompt
+        from app.pipeline.gemini_3d import synthesize_with_gemini
 
-            active_key = (gemini_api_key or settings.GEMINI_API_KEY or "").strip()
+        clean_subject = extract_subject_prompt(prompt)
+        active_key = (gemini_api_key or settings.GEMINI_API_KEY or "").strip()
+        mesh = None
+
+        # Detailed / enhanced prompts (>= 4 words) synthesize bespoke Gemini 3D assemblies first
+        if active_key and len(clean_subject.split()) >= 4:
+            mesh = synthesize_with_gemini(prompt, active_key)
+
+        # Handle compound phrases (e.g. 'apple on wooden table', 'lantern on castle tower')
+        if mesh is None:
+            mesh = try_compose_compound_prompt(
+                clean_subject,
+                lambda sub: self._match_single_archetype(sub, prompt),
+            )
+        if mesh is None:
+            mesh = self._match_single_archetype(clean_subject, prompt)
+
+        # Fall back to Gemini-Guided Synthesis for arbitrary unseen short objects, then procedural artifact
+        if mesh is None:
             gemini_mesh = synthesize_with_gemini(prompt, active_key) if active_key else None
-            mesh = gemini_mesh if gemini_mesh is not None else self._create_procedural_artifact(prompt)
+            mesh = gemini_mesh if gemini_mesh is not None else self._create_procedural_artifact(clean_subject or prompt)
 
         # Re-center and normalize to standard 3D studio scale (height ~ 1.8 units)
         mesh.rezero()
