@@ -19,10 +19,10 @@ class TextureEngine:
         """Determines base color, accent color, target roughness, and metalness from prompt."""
         p = prompt.lower()
 
-        base_col = np.array([160, 168, 180], dtype=np.float32)
+        base_col = np.array([175, 180, 188], dtype=np.float32)
         accent_col = np.array([218, 175, 55], dtype=np.float32)
-        roughness = 0.28
-        metalness = 0.85
+        roughness = 0.50
+        metalness = 0.08
 
         if any(w in p for w in ["gold", "golden", "brass", "bronze", "gilded", "trophy", "crown"]):
             base_col = np.array([225, 182, 50], dtype=np.float32)
@@ -104,29 +104,103 @@ class TextureEngine:
             baked_img = baked_img.resize((res, res), resample=Image.Resampling.BILINEAR)
         return np.asarray(baked_img, dtype=np.float32)
 
+    def _classify_tile_pbr(self, rgb: list[int], prompt: str) -> tuple[float, float, str]:
+        """Infers realistic (roughness, metalness, surface_kind) from component RGB and prompt."""
+        r, g, b = int(rgb[0]), int(rgb[1]), int(rgb[2])
+        mx = max(r, g, b)
+        mn = min(r, g, b)
+        sat = mx - mn
+        p = prompt.lower()
+
+        # Metallic gold/brass
+        if r > 170 and g > 125 and b < 110 and (r - b) > 55:
+            return 0.24, 0.88, "metal"
+        # Brushed silver / steel / chrome
+        if mn >= 145 and sat <= 24 and mx < 228:
+            return 0.22, 0.86, "metal"
+        # Warm wood / oak / walnut / tan leather
+        if r > g >= b and r >= 72 and (r - b) >= 20:
+            is_leather = (r - g) < 55 and mn > 38
+            return (0.58, 0.03, "leather") if is_leather else (0.54, 0.04, "wood")
+        # Bright ceramic / porcelain / glossy ABS white
+        if mn >= 215:
+            return 0.36, 0.05, "ceramic"
+        # Dark fabric / rubber / polymer (never turn neutral dark materials into mirror chrome!)
+        if mx < 85:
+            if any(w in p for w in ["obsidian", "steel", "sword", "gun", "armor", "mech", "robot"]):
+                return 0.32, 0.72, "metal"
+            return 0.62, 0.05, "matte"
+        return 0.44, 0.08, "satin"
+
+    def _synthesize_atlas_maps(self, prompt: str, atlas: dict) -> dict[str, Image.Image]:
+        res = self.resolution
+        grid = max(1, int(atlas.get("grid", 1)))
+        tiles = atlas.get("tiles", [])
+        tile_px = res // grid
+
+        seed = int(hashlib.md5(prompt.encode("utf-8")).hexdigest()[:8], 16)
+        rng = np.random.default_rng(seed)
+
+        default_rgb = np.array(tiles[0]["rgb"], dtype=np.float32) if tiles else np.array([175, 175, 175], dtype=np.float32)
+        albedo_arr = np.broadcast_to(default_rgb, (res, res, 3)).copy()
+        normal_arr = np.zeros((res, res, 3), dtype=np.float32)
+        normal_arr[:, :, 0] = 128.0
+        normal_arr[:, :, 1] = 128.0
+        normal_arr[:, :, 2] = 255.0
+        rough_arr = np.full((res, res), 128.0, dtype=np.float32)
+        metal_arr = np.full((res, res), 18.0, dtype=np.float32)
+
+        for tile in tiles:
+            col_i = int(tile["col"])
+            row_i = int(tile["row"])
+            rgb = np.array(tile["rgb"], dtype=np.float32)
+            x0 = col_i * tile_px
+            x1 = res if col_i == grid - 1 else (col_i + 1) * tile_px
+            y0 = row_i * tile_px
+            y1 = res if row_i == grid - 1 else (row_i + 1) * tile_px
+            h, w = y1 - y0, x1 - x0
+
+            rough, metal, kind = self._classify_tile_pbr(tile["rgb"], prompt)
+            micro = rng.normal(0.0, 2.2, (h, w, 1)).astype(np.float32)
+
+            if kind == "wood":
+                yy = np.linspace(0, 24.0 * np.pi, h, dtype=np.float32)[:, None, None]
+                grain = (np.sin(yy) * 4.5 + rng.normal(0.0, 2.5, (h, 1, 1))).astype(np.float32)
+                tile_rgb = rgb + grain + micro
+            elif kind == "metal":
+                xx = np.linspace(0, 40.0 * np.pi, w, dtype=np.float32)[None, :, None]
+                brushed = (np.sin(xx) * 2.5 + rng.normal(0.0, 1.8, (1, w, 1))).astype(np.float32)
+                tile_rgb = rgb + brushed + micro
+            else:
+                tile_rgb = rgb + micro
+
+            albedo_arr[y0:y1, x0:x1] = np.clip(tile_rgb, 0.0, 255.0)
+            rough_arr[y0:y1, x0:x1] = np.clip(rough * 255.0 + rng.normal(0.0, 4.0, (h, w)), 18.0, 242.0)
+            metal_arr[y0:y1, x0:x1] = np.clip(metal * 255.0, 0.0, 255.0)
+            normal_arr[y0:y1, x0:x1, :2] = np.clip(128.0 + rng.normal(0.0, 2.2, (h, w, 2)), 0.0, 255.0)
+
+        return {
+            "albedo": Image.fromarray(albedo_arr.astype(np.uint8), mode="RGB"),
+            "normal": Image.fromarray(normal_arr.astype(np.uint8), mode="RGB").filter(ImageFilter.SMOOTH),
+            "roughness": Image.fromarray(rough_arr.astype(np.uint8), mode="L"),
+            "metalness": Image.fromarray(metal_arr.astype(np.uint8), mode="L"),
+        }
+
     def _generate_albedo_map(self, prompt: str, mesh: trimesh.Trimesh = None) -> Image.Image:
         res = self.resolution
         base_col, accent_col, _, _ = self._analyze_palette(prompt)
 
         y, x = np.ogrid[:res, :res]
-        center_dist = np.sqrt(((x - res / 2) / (res / 2)) ** 2 + ((y - res / 2) / (res / 2)) ** 2)
-        vignette = 1.0 - np.clip(center_dist * 0.10, 0.0, 0.18)
-
         seed = int(hashlib.md5(prompt.encode("utf-8")).hexdigest()[:8], 16)
         rng = np.random.default_rng(seed)
-        fine_noise = rng.normal(0, 5.5, (res, res, 1))
-        macro_noise = rng.normal(0, 9.0, (res // 8, res // 8, 1))
-        macro_img = Image.fromarray(macro_noise[:, :, 0]).resize((res, res), resample=Image.Resampling.BILINEAR)
-        macro_arr = np.asarray(macro_img)[:, :, np.newaxis]
+        fine_noise = rng.normal(0, 2.5, (res, res, 1))
 
         baked_base = self._bake_vertex_colors_to_uv(mesh, res)
         if baked_base is not None:
-            img_arr = baked_base + fine_noise + macro_arr * 0.45
+            img_arr = baked_base + fine_noise
         else:
-            panel_stripe = (np.sin(y / 32.0) * 0.5 + 0.5) ** 8.0 * 18.0
-            img_arr = base_col + fine_noise + macro_arr + panel_stripe
-
-        img_arr = img_arr * vignette[:, :, np.newaxis]
+            panel_stripe = (np.sin(y / 40.0) * 0.5 + 0.5) ** 8.0 * 10.0
+            img_arr = base_col + fine_noise + panel_stripe
 
         if baked_base is None and any(w in prompt.lower() for w in ["cyber", "neon", "sci-fi", "plasma"]):
             laser_lines = ((np.sin(x / 48.0) > 0.96) | (np.sin(y / 48.0) > 0.96)).astype(np.float32)
@@ -145,13 +219,7 @@ class TextureEngine:
         normals[:, :, 1] = 128.0
         normals[:, :, 2] = 255.0
 
-        bump_noise = rng.normal(0, 5.0, (res, res, 2))
-        normals[:, :, :2] += bump_noise
-
-        y, x = np.ogrid[:res, :res]
-        normals[:, :, 0] += np.sin(x / 32.0) * 10.0
-        normals[:, :, 1] += np.cos(y / 32.0) * 10.0
-
+        normals[:, :, :2] += rng.normal(0, 2.5, (res, res, 2))
         normals = np.clip(normals, 0, 255).astype(np.uint8)
         return Image.fromarray(normals, mode="RGB").filter(ImageFilter.SMOOTH)
 
@@ -163,7 +231,7 @@ class TextureEngine:
         rng = np.random.default_rng(seed)
 
         rough_arr = np.full((res, res), base_val, dtype=np.float32)
-        rough_arr = np.clip(rough_arr + rng.normal(0, 10.0, (res, res)), 15, 245).astype(np.uint8)
+        rough_arr = np.clip(rough_arr + rng.normal(0, 5.0, (res, res)), 15, 245).astype(np.uint8)
         return Image.fromarray(rough_arr, mode="L")
 
     def _generate_metalness_map(self, prompt: str) -> Image.Image:
@@ -174,6 +242,9 @@ class TextureEngine:
         return Image.fromarray(metal_arr, mode="L")
 
     def synthesize_pbr_maps(self, prompt: str, mesh: trimesh.Trimesh = None) -> dict[str, Image.Image]:
+        atlas = mesh.metadata.get("color_atlas") if mesh is not None else None
+        if atlas and atlas.get("tiles"):
+            return self._synthesize_atlas_maps(prompt, atlas)
         return {
             "albedo": self._generate_albedo_map(prompt, mesh),
             "normal": self._generate_normal_map(prompt),

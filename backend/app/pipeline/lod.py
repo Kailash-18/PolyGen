@@ -142,14 +142,7 @@ class LODGenerator:
                 )
             else:
                 target_faces = max(12, int(initial_faces * target_ratio))
-                # Simplify directly via QEM without forced pre-subdivision so each LOD shrinks strictly below LOD0
-                try:
-                    decimated = clean_master.simplify_quadric_decimation(face_count=target_faces)
-                except Exception:
-                    try:
-                        decimated = clean_master.simplify_quadratic_decimation(face_count=target_faces)
-                    except Exception:
-                        decimated = clean_master.copy()
+                decimated = self.optimizer.simplify_preserving_components(clean_master, target_faces=target_faces)
                 if len(decimated.faces) == 0:
                     decimated = clean_master.copy()
 
