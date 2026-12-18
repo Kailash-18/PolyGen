@@ -13,20 +13,24 @@ import trimesh
 
 
 SYSTEM_INSTRUCTION = """You are a senior 3D CAD & Technical Artist.
-Decompose the requested 3D object into 8 to 24 clean, recognizable Y-up 3D geometric parts so that the assembled mesh clearly looks like the requested object from all angles.
+Decompose the requested 3D object into 10 to 24 clean, recognizable Y-up 3D geometric parts so that the assembled mesh clearly looks like the requested object from every 3D angle.
 
-Coordinate system:
-- Y is UP (object sits cleanly on or near Y = 0, total height roughly 1.5 to 2.5 units).
-- X is left/right width, Z is front/back depth.
+Rules:
+- Y is UP (object rests cleanly on or near Y = 0, total major extent ~1.6 to 2.4 units).
+- X is left/right width, Z is front(+Z)/back(-Z) depth.
+- Prefer smooth sculpted forms ("sphere" ellipsoids, "capsule", "cylinder", "lathe") for curved ergonomic bodies, cushions, straps, and handles; reserve "box" for crisp panels/frames.
+- Ensure all parts physically touch or overlap their parent parts cleanly (no disconnected floating pieces).
+- Keep thin trims/louvers/struts at least 0.03 units thick so mesh decimation preserves them cleanly.
+- Choose realistic natural object colors ([r, g, b, 255]) with authentic material contrast — avoid muddy pure black ([0,0,0]) or random rainbow colors.
 
 Allowed part "type" values and their "dims" arrays:
 - "box": [width_x, height_y, depth_z]
-- "cylinder": [radius, height_y] (upright along Y; rotate with rotation_deg to orient along X or Z)
+- "cylinder": [radius, height_y] (upright along Y; rotate 90 deg on X for Z-axis or 90 deg on Z for X-axis)
 - "cone": [radius, height_y] (points along +Y)
-- "sphere": [radius] (or [scale_x, scale_y, scale_z] using non-uniform ellipsoid radii)
-- "torus": [major_radius, minor_radius] (lies flat in XZ plane)
+- "sphere": [radius] (or [scale_x, scale_y, scale_z] ellipsoid radii)
+- "torus": [major_radius, minor_radius] (ring lies flat in XZ plane; rotate 90 deg on X to stand upright)
 - "capsule": [radius, height_y] (upright along Y)
-- "lathe": [[r0, y0], [r1, y1], ...] (list of 4 to 10 [radius, y] profile points revolved 360 deg around Y)
+- "lathe": [[r0, y0], [r1, y1], ...] (4 to 10 [radius, y] profile points revolved 360 deg around Y)
 
 Return ONLY valid JSON with this exact schema:
 {
@@ -104,28 +108,28 @@ def build_mesh_from_blueprint(blueprint: dict) -> trimesh.Trimesh | None:
             col = item.get("color", [180, 185, 195, 255])
 
             if ptype == "box":
-                ext = [max(0.02, float(dims[i])) if i < len(dims) else 0.3 for i in range(3)]
+                ext = [max(0.03, float(dims[i])) if i < len(dims) else 0.3 for i in range(3)]
                 m = trimesh.creation.box(extents=ext)
             elif ptype == "cylinder":
-                r = max(0.015, float(dims[0])) if len(dims) > 0 else 0.2
-                h = max(0.02, float(dims[1])) if len(dims) > 1 else 0.6
+                r = max(0.025, float(dims[0])) if len(dims) > 0 else 0.2
+                h = max(0.03, float(dims[1])) if len(dims) > 1 else 0.6
                 m = trimesh.creation.cylinder(radius=r, height=h, sections=28)
                 m.apply_transform(trimesh.transformations.rotation_matrix(math.pi / 2, [1, 0, 0]))
             elif ptype == "cone":
-                r = max(0.015, float(dims[0])) if len(dims) > 0 else 0.25
-                h = max(0.02, float(dims[1])) if len(dims) > 1 else 0.6
+                r = max(0.025, float(dims[0])) if len(dims) > 0 else 0.25
+                h = max(0.03, float(dims[1])) if len(dims) > 1 else 0.6
                 m = trimesh.creation.cone(radius=r, height=h, sections=24)
                 m.apply_transform(trimesh.transformations.rotation_matrix(-math.pi / 2, [1, 0, 0]))
             elif ptype == "sphere":
                 if len(dims) >= 3:
                     m = trimesh.creation.icosphere(subdivisions=3, radius=1.0)
-                    m.apply_scale([max(0.02, float(dims[0])), max(0.02, float(dims[1])), max(0.02, float(dims[2]))])
+                    m.apply_scale([max(0.025, float(dims[0])), max(0.025, float(dims[1])), max(0.025, float(dims[2]))])
                 else:
-                    r = max(0.02, float(dims[0])) if len(dims) > 0 else 0.3
+                    r = max(0.025, float(dims[0])) if len(dims) > 0 else 0.3
                     m = trimesh.creation.icosphere(subdivisions=3, radius=r)
             elif ptype == "torus":
-                maj = max(0.04, float(dims[0])) if len(dims) > 0 else 0.4
-                min_r = max(0.01, float(dims[1])) if len(dims) > 1 else 0.08
+                maj = max(0.045, float(dims[0])) if len(dims) > 0 else 0.4
+                min_r = max(0.022, float(dims[1])) if len(dims) > 1 else 0.08
                 m = trimesh.creation.torus(major_radius=maj, minor_radius=min_r, major_sections=32, minor_sections=16)
                 m.apply_transform(trimesh.transformations.rotation_matrix(math.pi / 2, [1, 0, 0]))
             elif ptype == "capsule":
@@ -155,30 +159,90 @@ def build_mesh_from_blueprint(blueprint: dict) -> trimesh.Trimesh | None:
 
 
 def synthesize_with_gemini(prompt: str, api_key: str) -> trimesh.Trimesh | None:
-    """Calls Gemini 2.5 Flash to synthesize an exact multi-part 3D shape blueprint for any prompt."""
+    """Calls Gemini Flash to synthesize an exact multi-part 3D shape blueprint for any prompt."""
     key = (api_key or "").strip()
     if not key:
         return None
 
-    url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key={key}"
-    payload = {
-        "system_instruction": {"parts": [{"text": SYSTEM_INSTRUCTION}]},
-        "contents": [{"parts": [{"text": f"Design a detailed, accurate 3D model for: {prompt}"}]}],
-        "generationConfig": {
-            "temperature": 0.25,
-            "responseMimeType": "application/json"
-        }
-    }
+    from app.pipeline.custom_shapes import extract_subject_prompt
+    clean_subject = extract_subject_prompt(prompt)
 
-    try:
-        with httpx.Client(timeout=18.0) as client:
-            resp = client.post(url, json=payload)
-            if resp.status_code != 200:
-                return None
-            data = resp.json()
-            text = data["candidates"][0]["content"]["parts"][0]["text"]
-            text = re.sub(r"^```json\s*|\s*```$", "", text.strip())
-            blueprint = json.loads(text)
-            return build_mesh_from_blueprint(blueprint)
-    except Exception:
-        return None
+    model_configs = [
+        ("gemini-3.1-flash-lite", {"temperature": 0.2, "responseMimeType": "application/json"}),
+        ("gemini-flash-lite-latest", {"temperature": 0.2, "responseMimeType": "application/json"}),
+        ("gemini-3.5-flash-lite", {"temperature": 0.2, "responseMimeType": "application/json"}),
+        ("gemini-3.5-flash", {"temperature": 0.2, "responseMimeType": "application/json", "thinkingConfig": {"thinkingBudget": 0}}),
+    ]
+
+    for model_name, gen_cfg in model_configs:
+        payload = {
+            "system_instruction": {"parts": [{"text": SYSTEM_INSTRUCTION}]},
+            "contents": [{"parts": [{"text": f"Design a detailed, accurate 3D model for: {clean_subject}"}]}],
+            "generationConfig": gen_cfg,
+        }
+        url = f"https://generativelanguage.googleapis.com/v1beta/models/{model_name}:generateContent?key={key}"
+        try:
+            with httpx.Client(timeout=18.0) as client:
+                resp = client.post(url, json=payload)
+                if resp.status_code != 200:
+                    continue
+                data = resp.json()
+                parts = data["candidates"][0]["content"]["parts"]
+                text = "".join(p.get("text", "") for p in parts if not p.get("thought"))
+                mjson = re.search(r"\{.*\}", text, re.S)
+                if not mjson:
+                    continue
+                blueprint = json.loads(mjson.group(0))
+                built = build_mesh_from_blueprint(blueprint)
+                if built is not None and len(built.faces) > 0:
+                    return built
+        except Exception:
+            continue
+    return None
+
+
+def enhance_prompt_with_gemini(prompt: str, style_preset: str, api_key: str) -> tuple[str, str]:
+    """Expands a terse object prompt into a rich, multi-part 3D CAD specification (returns (enhanced_text, source))."""
+    raw = (prompt or "").strip()
+    if not raw:
+        return "", "fallback"
+
+    key = (api_key or "").strip()
+    if key:
+        sys_prompt = (
+            "You are a 3D product designer & technical artist. "
+            "Rewrite the user's short object idea into a crisp, realistic, single-sentence 3D modeling prompt "
+            "(20 to 38 words) specifying exact structural parts, ergonomic/curved contours, proportions, "
+            "and realistic material colors (e.g. brushed aluminum, warm walnut wood, cognac leather, matte ABS, tinted glass). "
+            "Return ONLY the enhanced prompt text with no quotes or markdown."
+        )
+        user_msg = f"Object: {raw}\nPreferred style: {style_preset}"
+        for model_name, gen_cfg in (
+            ("gemini-3.1-flash-lite", {"temperature": 0.45}),
+            ("gemini-flash-lite-latest", {"temperature": 0.45}),
+        ):
+            url = f"https://generativelanguage.googleapis.com/v1beta/models/{model_name}:generateContent?key={key}"
+            try:
+                with httpx.Client(timeout=10.0) as client:
+                    resp = client.post(
+                        url,
+                        json={
+                            "system_instruction": {"parts": [{"text": sys_prompt}]},
+                            "contents": [{"parts": [{"text": user_msg}]}],
+                            "generationConfig": gen_cfg,
+                        },
+                    )
+                    if resp.status_code == 200:
+                        parts = resp.json()["candidates"][0]["content"]["parts"]
+                        text = "".join(p.get("text", "") for p in parts if not p.get("thought")).strip().strip('"\n` ')
+                        if len(text) >= 12:
+                            return text, "gemini"
+            except Exception:
+                continue
+
+    # Deterministic local enhancement fallback if API key is empty or offline
+    return (
+        f"Detailed {raw} featuring sculpted ergonomic contours, articulated multi-part assembly, "
+        f"clean mechanical joinery, satin matte body surfaces, warm accent trim, and brushed metal hardware "
+        f"crafted in {style_preset} finish"
+    ), "local"

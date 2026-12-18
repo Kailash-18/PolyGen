@@ -56,6 +56,8 @@ function AuthenticatedStudio() {
   const [renderMode, setRenderMode] = useState<RenderMode>('pbr');
   const [autoRotate, setAutoRotate] = useState(false);
   const [lightIntensity, setLightIntensity] = useState(0.75);
+  const [enhancedPrompt, setEnhancedPrompt] = useState('');
+  const [isEnhancing, setIsEnhancing] = useState(false);
   const [geminiApiKey, setGeminiApiKey] = useState(() => {
     try {
       return localStorage.getItem('polygen_gemini_key') || '';
@@ -104,6 +106,7 @@ function AuthenticatedStudio() {
   const [cameraPreset, setCameraPreset] = useState<CameraPreset>('default');
   const [resetTrigger, setResetTrigger] = useState(0);
   const [isCustomizerOpen, setIsCustomizerOpen] = useState(false);
+  const [generateError, setGenerateError] = useState<string | null>(null);
 
   // Modals & Engine Overlays
   const [textureModalModel, setTextureModalModel] = useState<ModelMetadata | null>(null);
@@ -162,6 +165,7 @@ function AuthenticatedStudio() {
     const activeFaces = typeof customFaces === 'number' ? customFaces : targetFaces;
     if (!activeText || isLoading) return;
 
+    setGenerateError(null);
     setIsLoading(true);
     setProgressData({
       step: 1,
@@ -188,8 +192,9 @@ function AuthenticatedStudio() {
         const data = JSON.parse(event.data);
         if (data.error) {
           finished = true;
-          alert(`Generation error: ${data.error}`);
+          setGenerateError(`Generation error: ${data.error}`);
           setIsLoading(false);
+          setProgressData(null);
           ws.close();
           return;
         }
@@ -218,8 +223,7 @@ function AuthenticatedStudio() {
       ws.onclose = () => {
         if (!finished) {
           finished = true;
-          setIsLoading(false);
-          setProgressData(null);
+          fallbackHttpGenerate(activeText, activeStyle, activeFaces);
         }
       };
     } catch {
@@ -252,7 +256,10 @@ function AuthenticatedStudio() {
         })
       });
 
-      if (!res.ok) throw new Error('API request failed');
+      if (!res.ok) {
+        const errPayload = await res.json().catch(() => ({}));
+        throw new Error(errPayload.detail || `Server error (${res.status})`);
+      }
       const data: ModelMetadata = await res.json();
 
       setActiveModel(data);
@@ -269,10 +276,48 @@ function AuthenticatedStudio() {
         setProgressData(null);
       }, 2500);
     } catch (err: any) {
-      alert(`Generation failed: ${err.message}`);
+      setGenerateError(`Generation failed: ${err?.message || 'Unable to reach generation server'}`);
+      setProgressData(null);
     } finally {
       setIsLoading(false);
     }
+  };
+
+  const handleEnhancePrompt = async () => {
+    const raw = prompt.trim();
+    if (!raw || isEnhancing) return;
+    setIsEnhancing(true);
+    setGenerateError(null);
+    try {
+      const res = await fetch(`${API_BASE}/api/enhance-prompt`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          prompt: raw,
+          style_preset: stylePreset,
+          gemini_api_key: geminiApiKey.trim()
+        })
+      });
+      if (!res.ok) {
+        const errPayload = await res.json().catch(() => ({}));
+        throw new Error(errPayload.detail || `Enhance failed (${res.status})`);
+      }
+      const data = await res.json();
+      if (data.enhanced_prompt) {
+        setEnhancedPrompt(data.enhanced_prompt);
+      }
+    } catch (err: any) {
+      setGenerateError(`Prompt enhancer error: ${err?.message || 'Unable to enhance prompt'}`);
+    } finally {
+      setIsEnhancing(false);
+    }
+  };
+
+  const handleGenerateEnhanced = () => {
+    const spec = enhancedPrompt.trim();
+    if (!spec) return;
+    setPrompt(spec);
+    handleGenerate(spec, stylePreset, targetFaces);
   };
 
   const handleDeleteModel = async (id: string) => {
@@ -470,6 +515,11 @@ function AuthenticatedStudio() {
               <PromptBar
                 prompt={prompt}
                 setPrompt={setPrompt}
+                enhancedPrompt={enhancedPrompt}
+                setEnhancedPrompt={setEnhancedPrompt}
+                onEnhancePrompt={handleEnhancePrompt}
+                onGenerateEnhanced={handleGenerateEnhanced}
+                isEnhancing={isEnhancing}
                 targetFaces={targetFaces}
                 setTargetFaces={setTargetFaces}
                 stylePreset={stylePreset}
@@ -482,6 +532,12 @@ function AuthenticatedStudio() {
                 geminiApiKey={geminiApiKey}
                 setGeminiApiKey={setGeminiApiKey}
               />
+
+              {generateError && (
+                <div className="engine-error-banner" style={{ marginTop: 10 }}>
+                  <span>{generateError}</span>
+                </div>
+              )}
             </div>
 
             <StatsCard

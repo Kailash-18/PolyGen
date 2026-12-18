@@ -1,9 +1,14 @@
 import React, { useState } from 'react';
-import { Layers, ArrowUp, SlidersHorizontal, ChevronDown, ChevronUp, KeyRound } from 'lucide-react';
+import { Layers, ArrowUp, SlidersHorizontal, ChevronDown, ChevronUp, KeyRound, Sparkles, Wand2 } from 'lucide-react';
 
 interface PromptBarProps {
   prompt: string;
   setPrompt: (p: string) => void;
+  enhancedPrompt?: string;
+  setEnhancedPrompt?: (p: string) => void;
+  onEnhancePrompt?: () => void;
+  onGenerateEnhanced?: () => void;
+  isEnhancing?: boolean;
   targetFaces: number;
   setTargetFaces: (f: number) => void;
   stylePreset: string;
@@ -23,6 +28,11 @@ const POLY_PRESETS = [5000, 10000, 25000];
 export function PromptBar({
   prompt,
   setPrompt,
+  enhancedPrompt = '',
+  setEnhancedPrompt,
+  onEnhancePrompt,
+  onGenerateEnhanced,
+  isEnhancing = false,
   targetFaces,
   setTargetFaces,
   stylePreset,
@@ -77,6 +87,45 @@ export function PromptBar({
         </div>
       )}
 
+      {onEnhancePrompt && (
+        <div className="studio-enhancer-row">
+          <span className="enhancer-badge mono shrink-0">
+            <Sparkles className="w-3 h-3" />
+            <span>Prompt Enhancer</span>
+          </span>
+          <input
+            type="text"
+            value={enhancedPrompt}
+            onChange={(e) => setEnhancedPrompt && setEnhancedPrompt(e.target.value)}
+            placeholder="Enter a short name below (e.g. 'chair', 'bag') and click Enhance for a detailed multi-part 3D spec..."
+            className="advanced-negative-input"
+            disabled={isLoading || isEnhancing}
+          />
+          <button
+            type="button"
+            onClick={onEnhancePrompt}
+            disabled={isLoading || isEnhancing || !prompt.trim()}
+            className="btn btn--sm shrink-0"
+            title="Enhance prompt with AI product details & realistic materials"
+          >
+            <Wand2 className="w-3.5 h-3.5" />
+            <span>{isEnhancing ? 'Enhancing...' : 'Enhance'}</span>
+          </button>
+          {enhancedPrompt.trim() && onGenerateEnhanced && (
+            <button
+              type="button"
+              onClick={onGenerateEnhanced}
+              disabled={isLoading || isEnhancing}
+              className="btn btn--sm btn--primary shrink-0"
+              title="Generate 3D asset using this enhanced specification"
+            >
+              <span>Build Enhanced</span>
+              <ArrowUp className="w-3 h-3" />
+            </button>
+          )}
+        </div>
+      )}
+
       <div className="studio-prompt-row">
         <button
           type="button"
@@ -93,7 +142,7 @@ export function PromptBar({
           value={prompt}
           onChange={(e) => setPrompt(e.target.value)}
           onKeyDown={handleKeyDown}
-          placeholder="Describe any 3D model (e.g. 'grand piano', 'DSLR camera', 'sports car')..."
+          placeholder="Describe any 3D object (e.g. 'wooden house', 'red apple', 'dragon', 'wristwatch', 'robot dog')..."
           className="prompt-main-input"
           disabled={isLoading}
         />

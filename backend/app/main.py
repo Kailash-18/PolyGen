@@ -205,6 +205,25 @@ class GenerationRequest(BaseModel):
 class ExplodeRequest(BaseModel):
     progress: float = Field(default=0.75, ge=0.0, le=1.0, description="Exploded view trajectory factor 0.0 to 1.0")
 
+class EnhancePromptRequest(BaseModel):
+    prompt: str = Field(..., description="Short user prompt to expand into a detailed 3D CAD specification")
+    style_preset: str = Field(default="Realistic PBR", description="Target rendering style")
+    gemini_api_key: str = Field(default="", description="Optional client-supplied Gemini API key")
+
+@app.post("/api/enhance-prompt")
+async def enhance_prompt(req: EnhancePromptRequest):
+    from app.pipeline.gemini_3d import enhance_prompt_with_gemini
+    clean_p = req.prompt.strip()
+    if not clean_p:
+        raise HTTPException(status_code=400, detail="Prompt is required")
+    active_key = (req.gemini_api_key or settings.GEMINI_API_KEY or "").strip()
+    enhanced, source = enhance_prompt_with_gemini(clean_p, req.style_preset, active_key)
+    return {
+        "original_prompt": clean_p,
+        "enhanced_prompt": enhanced,
+        "source": source,
+    }
+
 @app.get("/api/physical/samples")
 async def list_physical_samples():
     items = []
